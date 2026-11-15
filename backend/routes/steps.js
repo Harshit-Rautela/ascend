@@ -94,4 +94,66 @@ router.post("/", async (req, res) => {
   }
 });
 
+
+// GET /api/steps/history?days=7&endDate=YYYY-MM-DD
+router.get("/history", async (req, res) => {
+  try {
+    const days = Number(req.query.days);
+
+    if (
+      !Number.isSafeInteger(days) ||
+      days < 1 ||
+      days > 365
+    ) {
+      return res.status(400).json({
+        message: "Days must be a whole number between 1 and 365.",
+      });
+    }
+
+    // Use the supplied local calendar date when available.
+    // Otherwise, fall back to today's UTC date.
+    const endDateString =
+      req.query.endDate ||
+      new Date().toISOString().slice(0, 10);
+
+    const endDate = parseEntryDate(endDateString);
+
+    if (!endDate) {
+      return res.status(400).json({
+        message: "A valid endDate in YYYY-MM-DD format is required.",
+      });
+    }
+
+    // Inclusive range: today + previous (days - 1) days.
+    const startDate = new Date(endDate);
+    startDate.setUTCDate(startDate.getUTCDate() - (days - 1));
+
+    const entries = await prisma.stepEntry.findMany({
+      where: {
+        entryDate: {
+          gte: startDate,
+          lte: endDate,
+        },
+      },
+      orderBy: {
+        entryDate: "asc",
+      },
+    });
+
+    return res.status(200).json({
+      entries,
+      days,
+      startDate: startDate.toISOString().slice(0, 10),
+      endDate: endDate.toISOString().slice(0, 10),
+    });
+  } catch (error) {
+    console.error("Get steps history error:", error);
+
+    return res.status(500).json({
+      message: "Could not retrieve steps history.",
+    });
+  }
+});
+
+
 export default router;

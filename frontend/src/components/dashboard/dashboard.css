@@ -1448,3 +1448,737 @@
     padding: 0 14px;
   }
 }
+
+/* =========================================
+   STEPS HISTORY MODAL
+========================================= */
+
+.steps-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgb(0 0 0 / 72%);
+  backdrop-filter: blur(5px);
+  animation: stepsOverlayIn 160ms ease;
+}
+
+.steps-history-modal {
+  width: min(100%, 760px);
+  max-height: min(90vh, 850px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #34313D;
+  border-radius: 20px;
+  background: #15151A;
+  color: #F3F1F7;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 48%);
+  animation: stepsModalIn 200ms ease;
+}
+
+.steps-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 23px 25px;
+  border-bottom: 1px solid #302D37;
+}
+
+.steps-modal-title-group {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.steps-modal-icon {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border: 1px solid rgb(139 92 246 / 25%);
+  border-radius: 13px;
+  background: rgb(139 92 246 / 13%);
+  color: #A78BFA;
+}
+
+.steps-modal-eyebrow {
+  display: block;
+  margin-bottom: 5px;
+  color: #A78BFA;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.3px;
+}
+
+.steps-modal-header h2 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+
+.steps-modal-header p {
+  margin: 5px 0 0;
+  color: #9692A2;
+  font-size: 13px;
+}
+
+.steps-modal-close {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border: 1px solid #393541;
+  border-radius: 10px;
+  background: #201E26;
+  color: #AAA5B5;
+  cursor: pointer;
+  transition: 160ms ease;
+}
+
+.steps-modal-close:hover {
+  border-color: #8B5CF6;
+  background: #302344;
+  color: #FFFFFF;
+}
+
+.steps-modal-body {
+  padding: 22px 25px 25px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #514064 transparent;
+}
+
+/* Date range */
+
+.steps-range-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 19px;
+}
+
+.steps-range-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #B9B4C3;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.steps-range-label svg {
+  color: #A78BFA;
+}
+
+.steps-range-selector {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #34313D;
+  border-radius: 10px;
+  background: #1D1B23;
+}
+
+.steps-range-selector button {
+  padding: 8px 13px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #A9A4B3;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 160ms ease;
+}
+
+.steps-range-selector button:hover {
+  color: #DDD6FE;
+  background: #302344;
+}
+
+.steps-range-selector button.active {
+  background: #8B5CF6;
+  color: #FFFFFF;
+  box-shadow: 0 3px 10px rgb(139 92 246 / 25%);
+}
+
+/* Goal banner */
+
+.steps-goal-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 15px;
+  margin-bottom: 19px;
+  border: 1px solid #49365F;
+  border-radius: 12px;
+  background:
+    linear-gradient(110deg, rgb(139 92 246 / 13%), transparent 75%),
+    #1C1923;
+}
+
+.steps-goal-banner-icon {
+  width: 37px;
+  height: 37px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: #302344;
+  color: #C4B5FD;
+}
+
+.steps-goal-banner > div:nth-child(2) {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.steps-goal-banner > div:nth-child(2) span {
+  color: #A9A1B6;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.steps-goal-banner strong {
+  color: #E9DFFF;
+  font-size: 16px;
+}
+
+.steps-goal-banner-badge {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 6px 9px;
+  border: 1px solid #554078;
+  border-radius: 7px;
+  color: #C4B5FD;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* Summary cards */
+
+.steps-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 11px;
+  margin-bottom: 22px;
+}
+
+.steps-summary-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 14px;
+  border: 1px solid #34313D;
+  border-radius: 12px;
+  background: #1B1A21;
+}
+
+.steps-summary-icon {
+  width: 31px;
+  height: 31px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 12px;
+  border-radius: 9px;
+  background: #302344;
+  color: #BFA7FF;
+}
+
+.steps-summary-label {
+  color: #9692A2;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+}
+
+.steps-summary-card strong {
+  margin-top: 6px;
+  color: #F3F0FA;
+  font-size: clamp(19px, 3vw, 25px);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.steps-summary-card strong span {
+  color: #888292;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.steps-summary-card small {
+  margin-top: 4px;
+  color: #918C9B;
+  font-size: 11px;
+}
+
+/* Chart */
+
+.steps-chart-section {
+  padding: 18px 17px 12px;
+  border: 1px solid #34313D;
+  border-radius: 14px;
+  background: #1A1920;
+}
+
+.steps-chart-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 17px;
+}
+
+.steps-chart-heading h3 {
+  margin: 0;
+  color: #F0EDF5;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.steps-chart-heading p {
+  margin: 5px 0 0;
+  color: #9692A2;
+  font-size: 11px;
+}
+
+.steps-chart-unit {
+  color: #918A9F;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.steps-chart-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 17px;
+  margin-bottom: 8px;
+}
+
+.steps-chart-legend > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #AAA5B5;
+  font-size: 11px;
+}
+
+.steps-legend-line {
+  width: 19px;
+  height: 3px;
+  border-radius: 4px;
+  background: #8B5CF6;
+}
+
+.steps-legend-goal {
+  width: 19px;
+  height: 0;
+  border-top: 2px dashed #A78BFA;
+}
+
+.steps-chart-wrapper {
+  width: 100%;
+  height: 260px;
+  min-width: 0;
+}
+
+.steps-chart-tooltip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 150px;
+  padding: 11px 13px;
+  border: 1px solid #554078;
+  border-radius: 10px;
+  background: #211D2A;
+  box-shadow: 0 8px 25px rgb(0 0 0 / 30%);
+}
+
+.steps-tooltip-date {
+  color: #AAA5B5;
+  font-size: 11px;
+}
+
+.steps-chart-tooltip strong {
+  color: #F3F0FA;
+  font-size: 15px;
+}
+
+.steps-tooltip-success {
+  color: #86EFAC;
+  font-size: 11px;
+}
+
+.steps-tooltip-pending,
+.steps-tooltip-missing {
+  color: #C4B5FD;
+  font-size: 11px;
+}
+
+.steps-chart-empty {
+  min-height: 210px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: #9A91AB;
+  text-align: center;
+}
+
+.steps-chart-empty svg {
+  color: #A78BFA;
+}
+
+.steps-chart-empty strong {
+  color: #E5E0ED;
+  font-size: 14px;
+}
+
+.steps-chart-empty span {
+  color: #9692A2;
+  font-size: 12px;
+}
+
+/* Loading and errors */
+
+.steps-modal-state {
+  min-height: 280px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  color: #A9A4B3;
+  text-align: center;
+}
+
+.steps-modal-state p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.steps-loading-spinner {
+  width: 30px;
+  height: 30px;
+  border: 3px solid #393143;
+  border-top-color: #A78BFA;
+  border-radius: 50%;
+  animation: stepsSpin 750ms linear infinite;
+}
+
+.steps-modal-error svg {
+  color: #FCA5A5;
+}
+
+.steps-modal-error button {
+  padding: 8px 15px;
+  border: 1px solid #554078;
+  border-radius: 8px;
+  background: #302344;
+  color: #DDD6FE;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.steps-modal-footnote {
+  margin: 13px 2px 0;
+  color: #85808E;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+/* Animations */
+
+@keyframes stepsOverlayIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes stepsModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes stepsSpin {
+  to { transform: rotate(360deg); }
+}
+
+/* Responsive */
+
+@media (max-width: 600px) {
+  .steps-modal-overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .steps-history-modal {
+    width: 100%;
+    max-height: 92dvh;
+    border-radius: 20px 20px 0 0;
+    border-bottom: 0;
+  }
+
+  .steps-modal-header {
+    padding: 18px 17px;
+  }
+
+  .steps-modal-body {
+    padding: 17px;
+  }
+
+  .steps-modal-header h2 {
+    font-size: 19px;
+  }
+
+  .steps-modal-header p {
+    font-size: 11px;
+  }
+
+  .steps-range-section {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .steps-range-selector {
+    width: 100%;
+  }
+
+  .steps-range-selector button {
+    flex: 1;
+    padding: 9px 5px;
+  }
+
+  .steps-summary-grid {
+    gap: 7px;
+  }
+
+  .steps-summary-card {
+    padding: 10px;
+  }
+
+  .steps-summary-label {
+    font-size: 8px;
+  }
+
+  .steps-summary-card strong {
+    font-size: 18px;
+  }
+
+  .steps-summary-card small {
+    font-size: 9px;
+  }
+
+  .steps-chart-section {
+    padding: 14px 9px 9px;
+  }
+
+  .steps-chart-wrapper {
+    height: 225px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .steps-modal-overlay,
+  .steps-history-modal,
+  .steps-loading-spinner {
+    animation: none;
+  }
+}
+
+
+
+/* Dashboard — Steps History Button (Lime Green) */
+.dashboard-steps-history-button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 15px;
+  padding: 10px 13px;
+  border: 1px solid rgb(163 230 53 / 25%);
+  border-radius: 9px;
+  background: rgb(163 230 53 / 7%);
+  color: #A3E635;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 180ms ease;
+}
+
+.dashboard-steps-history-button:hover {
+  border-color: #A3E635;
+  background: rgb(163 230 53 / 15%);
+  color: #BEF264;
+}
+
+.dashboard-steps-history-button:focus-visible {
+  outline: 2px solid #A3E635;
+  outline-offset: 3px;
+}
+
+
+/* =========================================
+   STEPS HISTORY MODAL — DASHBOARD LIME THEME
+========================================= */
+
+.steps-history-modal {
+  --steps-accent: #A3E635;
+  --steps-accent-light: #BEF264;
+  --steps-accent-dark: #65A30D;
+  --steps-accent-bg: #202812;
+  --steps-accent-border: #4D642B;
+}
+
+/* Header icon and eyebrow */
+.steps-history-modal .steps-modal-icon {
+  border-color: rgb(163 230 53 / 25%);
+  background: rgb(163 230 53 / 12%);
+  color: #A3E635;
+}
+
+.steps-history-modal .steps-modal-eyebrow {
+  color: #A3E635;
+}
+
+/* Close button */
+.steps-history-modal .steps-modal-close:hover {
+  border-color: #A3E635;
+  background: #202812;
+  color: #BEF264;
+}
+
+/* Activity period */
+.steps-history-modal .steps-range-label svg {
+  color: #A3E635;
+}
+
+.steps-history-modal .steps-range-selector button:hover {
+  background: #202812;
+  color: #BEF264;
+}
+
+.steps-history-modal .steps-range-selector button.active {
+  background: #65A30D;
+  color: #FFFFFF;
+  box-shadow: 0 3px 10px rgb(163 230 53 / 20%);
+}
+
+/* Daily goal banner */
+.steps-history-modal .steps-goal-banner {
+  border-color: #4D642B;
+  background:
+    linear-gradient(110deg, rgb(163 230 53 / 10%), transparent 75%),
+    #191D16;
+}
+
+.steps-history-modal .steps-goal-banner-icon {
+  background: #202812;
+  color: #A3E635;
+}
+
+.steps-history-modal .steps-goal-banner > div:nth-child(2) span {
+  color: #A3B18D;
+}
+
+.steps-history-modal .steps-goal-banner strong {
+  color: #BEF264;
+}
+
+.steps-history-modal .steps-goal-banner-badge {
+  border-color: #4D642B;
+  color: #BEF264;
+}
+
+/* Summary cards */
+.steps-history-modal .steps-summary-icon {
+  background: #202812;
+  color: #A3E635;
+}
+
+/* Chart legend */
+.steps-history-modal .steps-legend-line {
+  background: #A3E635;
+}
+
+.steps-history-modal .steps-legend-goal {
+  border-top-color: #BEF264;
+}
+
+/* Chart tooltip */
+.steps-history-modal .steps-chart-tooltip {
+  border-color: #4D642B;
+  background: #202812;
+}
+
+.steps-history-modal .steps-tooltip-success {
+  color: #A3E635;
+}
+
+.steps-history-modal .steps-tooltip-pending,
+.steps-history-modal .steps-tooltip-missing {
+  color: #BEF264;
+}
+
+/* Empty state */
+.steps-history-modal .steps-chart-empty svg {
+  color: #A3E635;
+}
+
+/* Loading state */
+.steps-history-modal .steps-loading-spinner {
+  border-color: #354126;
+  border-top-color: #A3E635;
+}
+
+/* Error retry button */
+.steps-history-modal .steps-modal-error button {
+  border-color: #4D642B;
+  background: #202812;
+  color: #BEF264;
+}
+
+.steps-history-modal .steps-modal-error button:hover {
+  border-color: #A3E635;
+  background: #29391A;
+}
+
+/* Keyboard focus */
+.steps-history-modal button:focus-visible {
+  outline: 2px solid #A3E635;
+  outline-offset: 3px;
+}
+
+/* Chart empty state and highlights */
+.steps-history-modal .steps-chart-heading h3 {
+  color: #F3F1F7;
+}
+

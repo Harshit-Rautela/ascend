@@ -22,6 +22,7 @@ import {
 import DailyQuotes from "./DailyQuotes";
 import "./dashboard.css";
 import API_BASE_URL from "../../config/api";
+import StepsHistoryModal from "./StepsHistoryModal";
 
 
 
@@ -61,6 +62,7 @@ function Dashboard() {
   const [stepsError, setStepsError] = useState("");
 
   const [stepsGoal] = useState(10000);
+  const [isStepsHistoryOpen, setIsStepsHistoryOpen] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -716,6 +718,14 @@ function Dashboard() {
                 Every step counts. Keep moving forward.
               </span>
             </div>
+            <button
+              type="button"
+              className="dashboard-steps-history-button"
+              onClick={() => setIsStepsHistoryOpen(true)}
+            >
+              <TrendingUp size={15} />
+              View steps history
+            </button>
 
           </article>
 
@@ -794,6 +804,10 @@ function Dashboard() {
       <section className="dashboard-quote-section">
         <DailyQuotes />
       </section>
+      <StepsHistoryModal
+        isOpen={isStepsHistoryOpen}
+        onClose={() => setIsStepsHistoryOpen(false)}
+      />
     </main>
   );
 }
