@@ -12,16 +12,28 @@ function formatMuscle(muscle) {
 }
 
 export default function MuscleSelect({
-  muscles,
+  muscles = [],
+  options,
   value,
   onChange,
   multiple = false,
-  placeholder = "Select muscle",
+  placeholder = "Select an option",
   excludeValues = [],
+  searchPlaceholder = "Search options...",
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState("");
   const containerRef = useRef(null);
+
+  // Supports both the original muscles prop and generic options.
+  const normalizedOptions = useMemo(() => {
+    if (options) return options;
+
+    return muscles.map((muscle) => ({
+      label: formatMuscle(muscle),
+      value: muscle,
+    }));
+  }, [options, muscles]);
 
   const selectedValues = multiple
     ? Array.isArray(value)
@@ -31,20 +43,24 @@ export default function MuscleSelect({
       ? [value]
       : [];
 
-  const filteredMuscles = useMemo(() => {
-    return muscles.filter((muscle) => {
+  const selectedOptions = selectedValues
+    .map((selectedValue) =>
+      normalizedOptions.find((option) => option.value === selectedValue)
+    )
+    .filter(Boolean);
+
+  const filteredOptions = useMemo(() => {
+    return normalizedOptions.filter((option) => {
       const isExcluded =
-        excludeValues.includes(muscle) &&
-        !selectedValues.includes(muscle);
+        excludeValues.includes(option.value) &&
+        !selectedValues.includes(option.value);
 
       return (
         !isExcluded &&
-        formatMuscle(muscle)
-          .toLowerCase()
-          .includes(search.trim().toLowerCase())
+        option.label.toLowerCase().includes(search.trim().toLowerCase())
       );
     });
-  }, [muscles, search, excludeValues, selectedValues]);
+  }, [normalizedOptions, search, excludeValues, value]);
 
   useEffect(() => {
     function handleOutsideClick(event) {
@@ -70,24 +86,24 @@ export default function MuscleSelect({
     };
   }, []);
 
-  function handleSelect(muscle) {
+  function handleSelect(optionValue) {
     if (!multiple) {
-      onChange(muscle);
+      onChange(optionValue);
       setIsOpen(false);
       setSearch("");
       return;
     }
 
-    const nextValues = selectedValues.includes(muscle)
-      ? selectedValues.filter((item) => item !== muscle)
-      : [...selectedValues, muscle];
+    const nextValues = selectedValues.includes(optionValue)
+      ? selectedValues.filter((item) => item !== optionValue)
+      : [...selectedValues, optionValue];
 
     onChange(nextValues);
   }
 
-  function removeSelected(muscle, event) {
+  function removeSelected(optionValue, event) {
     event.stopPropagation();
-    onChange(selectedValues.filter((item) => item !== muscle));
+    onChange(selectedValues.filter((item) => item !== optionValue));
   }
 
   function clearSelection(event) {
@@ -108,20 +124,22 @@ export default function MuscleSelect({
         onClick={() => setIsOpen((previous) => !previous)}
       >
         <span className="muscle-select-value">
-          {selectedValues.length === 0 ? (
+          {selectedOptions.length === 0 ? (
             <span className="muscle-select-placeholder">
               {placeholder}
             </span>
           ) : multiple ? (
             <span className="muscle-select-chips">
-              {selectedValues.map((muscle) => (
-                <span className="muscle-select-chip" key={muscle}>
-                  {formatMuscle(muscle)}
+              {selectedOptions.map((option) => (
+                <span className="muscle-select-chip" key={option.value}>
+                  {option.label}
                   <span
                     className="muscle-select-chip-remove"
                     role="button"
-                    aria-label={`Remove ${formatMuscle(muscle)}`}
-                    onClick={(event) => removeSelected(muscle, event)}
+                    aria-label={`Remove ${option.label}`}
+                    onClick={(event) =>
+                      removeSelected(option.value, event)
+                    }
                   >
                     <X size={12} />
                   </span>
@@ -129,7 +147,7 @@ export default function MuscleSelect({
               ))}
             </span>
           ) : (
-            formatMuscle(selectedValues[0])
+            selectedOptions[0].label
           )}
         </span>
 
@@ -144,6 +162,7 @@ export default function MuscleSelect({
               <X size={15} />
             </span>
           )}
+
           <ChevronDown
             size={18}
             className="muscle-select-chevron"
@@ -155,13 +174,15 @@ export default function MuscleSelect({
         <div className="muscle-select-dropdown">
           <div className="muscle-select-search">
             <Search size={16} />
+
             <input
               type="text"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search muscles..."
+              placeholder={searchPlaceholder}
               autoFocus
             />
+
             {search && (
               <button
                 type="button"
@@ -187,26 +208,26 @@ export default function MuscleSelect({
             role="listbox"
             aria-multiselectable={multiple}
           >
-            {filteredMuscles.length === 0 ? (
+            {filteredOptions.length === 0 ? (
               <p className="muscle-select-empty">
-                No muscles found.
+                No options found.
               </p>
             ) : (
-              filteredMuscles.map((muscle) => {
-                const selected = selectedValues.includes(muscle);
+              filteredOptions.map((option) => {
+                const selected = selectedValues.includes(option.value);
 
                 return (
                   <button
                     type="button"
-                    key={muscle}
+                    key={option.value}
                     className={`muscle-select-option ${
                       selected ? "selected" : ""
                     }`}
                     role="option"
                     aria-selected={selected}
-                    onClick={() => handleSelect(muscle)}
+                    onClick={() => handleSelect(option.value)}
                   >
-                    <span>{formatMuscle(muscle)}</span>
+                    <span>{option.label}</span>
 
                     <span
                       className={`muscle-select-indicator ${

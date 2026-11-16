@@ -1303,75 +1303,95 @@ function ExerciseLibrary() {
         )}
       </div>
       {/* ADVANCED FILTERS */}
+
       <div className="exercise-advanced-filters">
 
-        <select
+        {/* MUSCLE FILTER */}
+        <MuscleSelect
+          options={[
+            { label: "All muscles", value: "ALL" },
+            ...muscles.map((muscle) => ({
+              label: formatLabel(muscle),
+              value: muscle,
+            })),
+          ]}
           value={activeMuscle}
-          onChange={(event) => setActiveMuscle(event.target.value)}
-        >
-          <option value="ALL">All muscles</option>
-          {muscles.map((muscle) => (
-            <option key={muscle} value={muscle}>
-              {formatLabel(muscle)}
-            </option>
-          ))}
-        </select>
+          onChange={setActiveMuscle}
+          placeholder="All muscles"
+          searchPlaceholder="Search muscles..."
+        />
 
-        <select
+        {/* EQUIPMENT FILTER */}
+        <MuscleSelect
+          options={[
+            { label: "All equipment", value: "ALL" },
+            ...equipmentOptions.map((equipment) => ({
+              label: equipment,
+              value: equipment,
+            })),
+          ]}
           value={activeEquipment}
-          onChange={(event) => setActiveEquipment(event.target.value)}
-        >
-          <option value="ALL">All equipment</option>
-          {equipmentOptions.map((equipment) => (
-            <option key={equipment} value={equipment}>
-              {equipment}
-            </option>
-          ))}
-        </select>
+          onChange={setActiveEquipment}
+          placeholder="All equipment"
+          searchPlaceholder="Search equipment..."
+        />
 
-        <select
+        {/* EXERCISE TYPE FILTER */}
+        <MuscleSelect
+          options={[
+            { label: "All exercise types", value: "ALL" },
+            ...exerciseTypes,
+          ]}
           value={activeExerciseType}
-          onChange={(event) => setActiveExerciseType(event.target.value)}
-        >
-          <option value="ALL">All exercise types</option>
-          {exerciseTypes.map((type) => (
-            <option key={type.value} value={type.value}>
-              {type.label}
-            </option>
-          ))}
-        </select>
+          onChange={setActiveExerciseType}
+          placeholder="All exercise types"
+          searchPlaceholder="Search exercise types..."
+        />
 
-        <select
+        {/* MOVEMENT PATTERN FILTER */}
+        <MuscleSelect
+          options={[
+            { label: "All movement patterns", value: "ALL" },
+            ...movementPatterns.map((pattern) => ({
+              label: formatLabel(pattern),
+              value: pattern,
+            })),
+          ]}
           value={activeMovementPattern}
-          onChange={(event) => setActiveMovementPattern(event.target.value)}
-        >
-          <option value="ALL">All movement patterns</option>
-          {movementPatterns.map((pattern) => (
-            <option key={pattern} value={pattern}>
-              {formatLabel(pattern)}
-            </option>
-          ))}
-        </select>
+          onChange={setActiveMovementPattern}
+          placeholder="All movement patterns"
+          searchPlaceholder="Search movement patterns..."
+        />
 
-        <select
+        {/* SORT FILTER */}
+        <MuscleSelect
+          options={[
+            { label: "Name: A–Z", value: "NAME_ASC" },
+            { label: "Name: Z–A", value: "NAME_DESC" },
+            { label: "Newest first", value: "NEWEST" },
+          ]}
           value={sortBy}
-          onChange={(event) => setSortBy(event.target.value)}
-        >
-          <option value="NAME_ASC">Name: A–Z</option>
-          <option value="NAME_DESC">Name: Z–A</option>
-          <option value="NEWEST">Newest first</option>
-        </select>
+          onChange={setSortBy}
+          placeholder="Sort exercises"
+          searchPlaceholder="Search sorting options..."
+        />
 
+        {/* RESET FILTERS */}
         <button
           type="button"
           className="exercise-reset-filters"
-          onClick={resetFilters}
+          onClick={() => {
+            resetFilters();
+            setSortBy("NAME_ASC");
+          }}
+          aria-label="Reset all filters and sorting"
+          title="Reset filters"
         >
           <RefreshCw size={15} />
-
         </button>
 
       </div>
+
       {/* ACTIVE FILTER INDICATORS */}
 
       {activeFilterChips.length > 0 && (

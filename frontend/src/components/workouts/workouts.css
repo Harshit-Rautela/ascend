@@ -4946,3 +4946,104 @@
   outline: 2px solid #A78BFA;
   outline-offset: 3px;
 }
+
+
+/* =========================================
+   EXERCISE LIBRARY — CUSTOM FILTER DROPDOWNS
+========================================= */
+
+.exercise-advanced-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+  margin-top: -8px;
+  margin-bottom: 24px;
+}
+
+/* Filter dropdowns */
+.exercise-advanced-filters .muscle-select {
+  min-width: 0;
+}
+
+.exercise-advanced-filters .muscle-select-trigger {
+  min-height: 52px;
+  border-color: #514B43;
+  background: #111216;
+  color: #E5E7EB;
+  font-size: 13px;
+}
+
+.exercise-advanced-filters .muscle-select-trigger:hover,
+.exercise-advanced-filters .muscle-select--open .muscle-select-trigger {
+  border-color: #8B7B66;
+  background: #191A1F;
+}
+
+.exercise-advanced-filters .muscle-select-dropdown {
+  z-index: 100;
+  min-width: 100%;
+  background: #15161B;
+  border-color: #514B43;
+}
+
+.exercise-advanced-filters .muscle-select-search {
+  background: #101115;
+}
+
+.exercise-advanced-filters .muscle-select-option.selected {
+  background: #263A57;
+  color: #DBEAFE;
+}
+
+.exercise-advanced-filters .muscle-select-option:hover {
+  background: #252B35;
+}
+
+/* Reset button */
+.exercise-reset-filters {
+  min-height: 52px;
+  width: 52px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #514B43;
+  border-radius: 10px;
+  background: #111216;
+  color: #A78BFA;
+  cursor: pointer;
+  transition: 160ms ease;
+}
+
+.exercise-reset-filters:hover {
+  border-color: #8B5CF6;
+  background: #211B2D;
+  color: #C4B5FD;
+}
+
+.exercise-reset-filters:focus-visible {
+  outline: 2px solid #A78BFA;
+  outline-offset: 3px;
+}
+
+/* Responsive filters */
+@media (max-width: 900px) {
+  .exercise-advanced-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .exercise-advanced-filters {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .exercise-advanced-filters .muscle-select-trigger {
+    min-height: 48px;
+  }
+
+  .exercise-reset-filters {
+    width: 100%;
+    min-height: 46px;
+  }
+}
