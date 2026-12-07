@@ -77,6 +77,7 @@ function Nutrition() {
     const [analyzing, setAnalyzing] = useState(false);
 
     const [analysisError, setAnalysisError] = useState("");
+    const [savingFood, setSavingFood] = useState(false);
 
     const [activeTab, setActiveTab] = useState("Dashboard");
     const [micronutrients, setMicronutrients] = useState([]);
@@ -844,7 +845,7 @@ function Nutrition() {
 
         setAnalysisError("");
 
-        setAnalyzing(true);
+        setSavingFood(true);
 
 
 
@@ -987,7 +988,7 @@ function Nutrition() {
 
         } finally {
 
-            setAnalyzing(false);
+            setSavingFood(false);
 
         }
 
@@ -1631,7 +1632,7 @@ function Nutrition() {
                                 <button
                                     type="submit"
                                     className="nutrition-submit nutrition-analyze-button"
-                                    disabled={analyzing || !foodDescription.trim()}
+                                    disabled={analyzing || savingFood || !foodDescription.trim()}
                                 >
                                     {analyzing ? (
                                         <>
@@ -1842,8 +1843,16 @@ function Nutrition() {
                                             type="button"
                                             className="nutrition-submit"
                                             onClick={confirmFood}
+                                            disabled={savingFood || analyzing}
                                         >
-                                            Confirm and add to {selectedMeal}
+                                            {savingFood ? (
+                                                <>
+                                                    <span className="nutrition-spinner" />
+                                                    Adding to {selectedMeal}...
+                                                </>
+                                            ) : (
+                                                `Confirm and add to ${selectedMeal}`
+                                            )}
                                         </button>
 
                                         <button
