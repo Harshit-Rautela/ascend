@@ -91,38 +91,59 @@ function getExerciseId(item) {
     return item.exerciseId ?? exercise.id;
 }
 
-function getCompletedSetsFromSession(session) {
-    const counts = {};
+function getExerciseSetsFromSession(session) {
+    const result = {};
 
     for (const workoutExercise of session?.exercises ?? []) {
         const exerciseId =
-            workoutExercise.exerciseId ?? workoutExercise.exercise?.id;
+            workoutExercise.exerciseId ??
+            workoutExercise.exercise?.id;
 
         if (!exerciseId) continue;
 
-        counts[exerciseId] = (workoutExercise.sets ?? []).filter(
-            (set) => set.isCompleted
-        ).length;
+        result[exerciseId] = (workoutExercise.sets ?? []).map(
+            (set) => ({
+                setNumber: set.setNumber,
+                weightKg: set.weightKg ?? "",
+                reps: set.reps ?? "",
+                isCompleted: set.isCompleted,
+            })
+        );
     }
 
-    return counts;
+    return result;
 }
 
-function getCompletionStatus(completedSets, plannedSets) {
-    if (plannedSets <= 0) {
-        return {
-            percentage: 0,
-            isComplete: false,
-        };
-    }
+function createInitialSets(item) {
+    const plannedSets = Math.min(50, getPlannedSets(item));
+    const exercise = item.exercise ?? item;
 
-    const percentage = (completedSets / plannedSets) * 100;
+    const isBodyweight =
+        exercise.measurementType === "BODYWEIGHT_REPS";
 
-    return {
-        percentage,
-        isComplete: percentage > 50,
-    };
+    return Array.from(
+        { length: plannedSets },
+        (_, index) => ({
+            setNumber: index + 1,
+            weightKg: isBodyweight
+                ? ""
+                : item.targetWeightKg ?? "",
+            reps: item.targetReps ?? "",
+            isCompleted: false,
+        })
+    );
 }
+
+function getCurrentSets(item, exerciseSets) {
+    const exerciseId = getExerciseId(item);
+
+    return (
+        exerciseSets[exerciseId] ??
+        createInitialSets(item)
+    );
+}
+
+
 
 async function readJsonResponse(response, fallbackMessage) {
     let result;
@@ -152,7 +173,11 @@ function WeeklySchedule() {
     const [actionError, setActionError] = useState("");
 
     // Actual performance, keyed by exercise ID.
-    const [completedCounts, setCompletedCounts] = useState({});
+    const [exerciseSets, setExerciseSets] = useState({});
+    const [sessionStatus, setSessionStatus] = useState(null);
+    const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+    const [reloadVersion, setReloadVersion] = useState(0);
+    const [finishingWorkout, setFinishingWorkout] = useState(false);
     const [loadedDate, setLoadedDate] = useState(null);
     const [performanceLoading, setPerformanceLoading] = useState(false);
     const [performanceError, setPerformanceError] = useState("");
@@ -170,6 +195,16 @@ function WeeklySchedule() {
     const selectedDayData = plan?.days?.find(
         (day) => day.dayOfWeek === selectedDay
     );
+    const isWorkoutCompleted = sessionStatus === "COMPLETED";
+
+    const isWorkoutBusy =
+        savingPerformance || finishingWorkout;
+
+    const controlsDisabled =
+        performanceLoading ||
+        isWorkoutBusy ||
+        isWorkoutCompleted ||
+        loadedDate !== selectedDate;
 
     // Load the active weekly plan.
     useEffect(() => {
@@ -223,11 +258,15 @@ function WeeklySchedule() {
             setPerformanceError("");
             setLoadedDate(null);
             setLastSavedDate(null);
-            setCompletedCounts({});
+            setExerciseSets({});
+            setSessionStatus(null);
+            setHasUnsavedChanges(false);
 
             try {
                 const response = await fetch(
-                    `${WORKOUTS_API_URL}?date=${encodeURIComponent(selectedDate)}`
+                    `${WORKOUTS_API_URL}?date=${encodeURIComponent(
+                        selectedDate
+                    )}`
                 );
 
                 const result = await readJsonResponse(
@@ -237,21 +276,26 @@ function WeeklySchedule() {
 
                 if (cancelled) return;
 
-                const session = result.session ?? result.workout ?? null;
+                const session = result.session ?? null;
 
-                setCompletedCounts(getCompletedSetsFromSession(session));
+                setExerciseSets(
+                    getExerciseSetsFromSession(session)
+                );
+
+                setSessionStatus(session?.status ?? null);
                 setLoadedDate(selectedDate);
+
             } catch (err) {
                 if (cancelled) return;
 
                 setPerformanceError(
-                    err.message || "Could not load saved workout performance."
+                    err.message ||
+                    "Could not load saved workout performance."
                 );
-
-                // Do not enable saving if loading failed. Otherwise, the
-                // default zero counts could overwrite existing saved data.
             } finally {
-                if (!cancelled) setPerformanceLoading(false);
+                if (!cancelled) {
+                    setPerformanceLoading(false);
+                }
             }
         }
 
@@ -260,87 +304,29 @@ function WeeklySchedule() {
         return () => {
             cancelled = true;
         };
-    }, [selectedDate]);
+    }, [selectedDate, reloadVersion]);
 
     // Persist performance after the user pauses clicking.
     // Never save while a different date is still loading.
-    useEffect(() => {
-        if (!selectedDayData || selectedDayData.isRestDay) return;
-        if (loadedDate !== selectedDate) return;
-        if (performanceLoading || performanceError) return;
+    // 
 
-        const exercises = (selectedDayData.exercises ?? [])
-            .filter(isSetTracked)
-            .map((item) => ({
-                exerciseId: getExerciseId(item),
-                completedSets: Math.min(
-                    getPlannedSets(item),
-                    Math.max(
-                        0,
-                        Number(completedCounts[getExerciseId(item)] ?? 0)
-                    )
-                ),
-            }))
-            .filter(
-                (item) => item.exerciseId && Number.isFinite(item.completedSets)
-            );
+    function selectWorkoutDay(day) {
+        if (isWorkoutBusy || day === selectedDay) return;
 
-        if (exercises.length === 0) return;
+        if (
+            hasUnsavedChanges &&
+            !window.confirm("Discard unsaved workout changes?")
+        ) {
+            return;
+        }
 
-        let cancelled = false;
-
-        const timeoutId = setTimeout(async () => {
-            try {
-                setSavingPerformance(true);
-                setPerformanceError("");
-
-                const response = await fetch(
-                    `${WORKOUTS_API_URL}?date=${encodeURIComponent(selectedDate)}`,
-                    {
-                        method: "PUT",
-                        headers: {
-                            "Content-Type": "application/json",
-                        },
-                        body: JSON.stringify({ exercises }),
-                    }
-                );
-
-                await readJsonResponse(
-                    response,
-                    "Could not save workout performance."
-                );
-
-                if (!cancelled) {
-                    setLastSavedDate(selectedDate);
-                }
-            } catch (err) {
-                if (!cancelled) {
-                    setPerformanceError(
-                        err.message || "Could not save workout performance."
-                    );
-                }
-            } finally {
-                if (!cancelled) {
-                    setSavingPerformance(false);
-                }
-            }
-        }, 400);
-
-        return () => {
-            cancelled = true;
-            clearTimeout(timeoutId);
-        };
-    }, [
-        completedCounts,
-        loadedDate,
-        selectedDate,
-        selectedDayData,
-        performanceLoading,
-        performanceError,
-    ]);
+        setSelectedDay(day);
+    }
 
     function moveDay(direction) {
-        setSelectedDay((current) => (current + direction + 7) % 7);
+        selectWorkoutDay(
+            (selectedDay + direction + 7) % 7
+        );
     }
 
     async function handleCreatePlan() {
@@ -387,27 +373,250 @@ function WeeklySchedule() {
         setEditingDay(false);
     }
 
-    function changeCompletedSets(exerciseId, plannedSets, delta) {
-        if (!exerciseId || plannedSets <= 0) return;
+    function updateSet(item, setNumber, field, value) {
+        if (controlsDisabled) return;
 
-        setCompletedCounts((current) => {
-            const currentCount = Number(current[exerciseId] ?? 0);
-            const nextCount = Math.max(
-                0,
-                Math.min(plannedSets, currentCount + delta)
-            );
+        const exerciseId = getExerciseId(item);
 
-            if (nextCount === currentCount) return current;
+        setExerciseSets((current) => {
+            const sets = getCurrentSets(item, current);
 
             return {
                 ...current,
-                [exerciseId]: nextCount,
+
+                [exerciseId]: sets.map((set) =>
+                    set.setNumber === setNumber
+                        ? { ...set, [field]: value }
+                        : set
+                ),
             };
         });
 
+        setHasUnsavedChanges(true);
         setPerformanceError("");
         setLastSavedDate(null);
     }
+
+    function addWorkoutSet(item) {
+        if (controlsDisabled) return;
+
+        const exerciseId = getExerciseId(item);
+        const exercise = item.exercise ?? item;
+
+        const existingSets = getCurrentSets(item, exerciseSets);
+
+        if (
+            Math.max(
+                0,
+                ...existingSets.map((set) => set.setNumber)
+            ) >= 50
+        ) {
+            return;
+        }
+
+        setExerciseSets((current) => {
+            const sets = getCurrentSets(item, current);
+
+            const nextSetNumber =
+                Math.max(
+                    0,
+                    ...sets.map((set) => set.setNumber)
+                ) + 1;
+
+            if (nextSetNumber > 50) return current;
+
+            const lastSet = sets[sets.length - 1];
+
+            const newSet = {
+                setNumber: nextSetNumber,
+
+                weightKg:
+                    exercise.measurementType === "BODYWEIGHT_REPS"
+                        ? ""
+                        : lastSet?.weightKg ??
+                        item.targetWeightKg ??
+                        "",
+
+                reps:
+                    lastSet?.reps ??
+                    item.targetReps ??
+                    "",
+
+                isCompleted: false,
+            };
+
+            return {
+                ...current,
+                [exerciseId]: [...sets, newSet],
+            };
+        });
+
+        setHasUnsavedChanges(true);
+        setPerformanceError("");
+        setLastSavedDate(null);
+    }
+    async function saveWorkoutPerformance(finishWorkout = false) {
+        if (
+            controlsDisabled ||
+            !selectedDayData ||
+            selectedDayData.isRestDay
+        ) {
+            return;
+        }
+
+        if (!finishWorkout && !hasUnsavedChanges) {
+            return;
+        }
+
+        try {
+            if (finishWorkout) {
+                setFinishingWorkout(true);
+            } else {
+                setSavingPerformance(true);
+            }
+
+            setPerformanceError("");
+
+            const exercises = (
+                selectedDayData.exercises ?? []
+            )
+                .filter(isSetTracked)
+                .filter((item) =>
+                    Object.hasOwn(
+                        exerciseSets,
+                        getExerciseId(item)
+                    )
+                )
+                .map((item) => {
+                    const exercise = item.exercise ?? item;
+
+                    const isBodyweight =
+                        exercise.measurementType ===
+                        "BODYWEIGHT_REPS";
+
+                    const sets = getCurrentSets(
+                        item,
+                        exerciseSets
+                    ).map((set) => {
+                        const weightKg =
+                            isBodyweight ||
+                                set.weightKg === "" ||
+                                set.weightKg == null
+                                ? null
+                                : Number(set.weightKg);
+
+                        const reps =
+                            set.reps === "" || set.reps == null
+                                ? null
+                                : Number(set.reps);
+
+                        if (
+                            weightKg !== null &&
+                            (!Number.isFinite(weightKg) ||
+                                weightKg < 0)
+                        ) {
+                            throw new Error(
+                                "Enter a valid weight."
+                            );
+                        }
+
+                        if (
+                            reps !== null &&
+                            (!Number.isInteger(reps) ||
+                                reps < 0 ||
+                                reps > 2147483647)
+                        ) {
+                            throw new Error(
+                                "Enter valid repetitions."
+                            );
+                        }
+
+                        if (set.isCompleted) {
+                            if (reps === null || reps <= 0) {
+                                throw new Error(
+                                    "Completed sets require positive repetitions."
+                                );
+                            }
+
+                            if (!isBodyweight && weightKg === null) {
+                                throw new Error(
+                                    "Completed weighted sets require a weight."
+                                );
+                            }
+                        }
+
+                        return {
+                            setNumber: set.setNumber,
+                            weightKg,
+                            reps,
+                            isCompleted: set.isCompleted,
+                        };
+                    });
+
+                    return {
+                        exerciseId: getExerciseId(item),
+                        sets,
+                    };
+                })
+                .filter((item) => item.sets.length > 0);
+
+            if (exercises.length === 0) {
+                throw new Error("No workout sets to save.");
+            }
+
+            if (
+                finishWorkout &&
+                !Object.values(exerciseSets).some((sets) =>
+                    sets.some((set) => set.isCompleted)
+                )
+            ) {
+                throw new Error(
+                    "Complete at least one set before finishing."
+                );
+            }
+
+            const response = await fetch(
+                `${WORKOUTS_API_URL}?date=${encodeURIComponent(
+                    selectedDate
+                )}`,
+                {
+                    method: "PUT",
+
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+
+                    body: JSON.stringify({
+                        exercises,
+                        finishWorkout,
+                    }),
+                }
+            );
+
+            const result = await readJsonResponse(
+                response,
+                "Could not save workout performance."
+            );
+
+            setExerciseSets(
+                getExerciseSetsFromSession(result.session)
+            );
+
+            setSessionStatus(result.session.status);
+            setHasUnsavedChanges(false);
+            setLastSavedDate(selectedDate);
+
+        } catch (err) {
+            setPerformanceError(
+                err.message ||
+                "Could not save workout performance."
+            );
+        } finally {
+            setSavingPerformance(false);
+            setFinishingWorkout(false);
+        }
+    }
+
 
     if (loading) {
         return (
@@ -505,7 +714,7 @@ function WeeklySchedule() {
                                     key={day.value}
                                     className={`workouts-day-button ${isSelected ? "selected" : ""
                                         }`}
-                                    onClick={() => setSelectedDay(day.value)}
+                                    onClick={() => selectWorkoutDay(day.value)}
                                     aria-pressed={isSelected}
                                 >
                                     <span className="workouts-day-short">
@@ -570,17 +779,20 @@ function WeeklySchedule() {
                             </div>
                         )}
 
-                        {!performanceLoading && savingPerformance && (
+                        {!performanceLoading && isWorkoutBusy && (
                             <div className="workouts-performance-status">
                                 <LoaderCircle size={16} />
-                                Saving progress...
+
+                                {finishingWorkout
+                                    ? "Finishing workout..."
+                                    : "Saving progress..."}
                             </div>
                         )}
-
                         {!performanceLoading &&
-                            !savingPerformance &&
+                            !isWorkoutBusy &&
                             lastSavedDate === selectedDate &&
-                            !performanceError && (
+                            !performanceError &&
+                            !isWorkoutCompleted && (
                                 <div className="workouts-performance-status">
                                     <Check size={16} />
                                     Progress saved
@@ -618,8 +830,16 @@ function WeeklySchedule() {
                                 <p>{performanceError}</p>
                                 <button
                                     onClick={() => {
-                                        setLoadedDate(null);
-                                        setPerformanceError("");
+                                        if (isWorkoutBusy) return;
+
+                                        if (
+                                            hasUnsavedChanges &&
+                                            !window.confirm("Discard unsaved workout changes?")
+                                        ) {
+                                            return;
+                                        }
+
+                                        setReloadVersion((current) => current + 1);
                                     }}
                                 >
                                     Reload performance
@@ -637,17 +857,22 @@ function WeeklySchedule() {
                             <div className="workouts-exercise-list">
                                 {selectedDayData.exercises.map((item, index) => {
                                     const exercise = item.exercise ?? item;
-                                    const exerciseId = getExerciseId(item);
-                                    const plannedSets = getPlannedSets(item);
-                                    const supportsSetTracking = isSetTracked(item);
-                                    const completedSets = Number(
-                                        completedCounts[exerciseId] ?? 0
-                                    );
 
-                                    const { percentage, isComplete } = getCompletionStatus(
-                                        completedSets,
-                                        plannedSets
-                                    );
+                                    const supportsSetTracking = isSetTracked(item);
+
+                                    const isWeighted =
+                                        exercise.measurementType === "WEIGHT_REPS";
+
+                                    const sets = supportsSetTracking
+                                        ? isWorkoutCompleted
+                                            ? (exerciseSets[getExerciseId(item)] ?? [])
+                                                .filter((set) => set.isCompleted)
+                                            : getCurrentSets(item, exerciseSets)
+                                        : [];
+
+                                    const completedSets = sets.filter(
+                                        (set) => set.isCompleted
+                                    ).length;
 
                                     return (
                                         <div
@@ -690,84 +915,114 @@ function WeeklySchedule() {
 
                                                 {supportsSetTracking ? (
                                                     <div className="workouts-set-tracker">
+
                                                         <div className="workouts-set-tracker-top">
                                                             <span>
-                                                                Sets completed:{" "}
-                                                                <strong>
-                                                                    {completedSets}/{plannedSets}
-                                                                </strong>
-                                                            </span>
-
-                                                            <span
-                                                                className={`workouts-completion-badge ${isComplete ? "completed" : "incomplete"
-                                                                    }`}
-                                                            >
-                                                                {isComplete ? "Completed" : "In progress"}
+                                                                Sets performed:{" "}
+                                                                <strong>{completedSets}</strong>
                                                             </span>
                                                         </div>
 
                                                         <div
-                                                            className="workouts-progress-track"
-                                                            role="progressbar"
-                                                            aria-label={`${exercise.name} sets completed`}
-                                                            aria-valuemin={0}
-                                                            aria-valuemax={plannedSets}
-                                                            aria-valuenow={completedSets}
+                                                            className={`workouts-set-table ${isWeighted ? "weighted" : "bodyweight"
+                                                                }`}
                                                         >
-                                                            <div
-                                                                className="workouts-progress-fill"
-                                                                style={{
-                                                                    width: `${Math.min(100, percentage)}%`,
-                                                                }}
-                                                            />
+                                                            <div className="workouts-set-table-header">
+                                                                <span>Set</span>
+
+                                                                {isWeighted && <span>Weight (kg)</span>}
+
+                                                                <span>Reps</span>
+                                                                <span>Done</span>
+                                                            </div>
+
+                                                            {sets.map((set) => (
+                                                                <div
+                                                                    className={`workouts-set-table-row ${set.isCompleted ? "completed" : ""
+                                                                        }`}
+                                                                    key={set.setNumber}
+                                                                >
+                                                                    <span className="workouts-set-number">
+                                                                        {set.setNumber}
+                                                                    </span>
+
+                                                                    {isWeighted && (
+                                                                        <input
+                                                                            type="number"
+                                                                            min="0"
+                                                                            step="any"
+                                                                            value={set.weightKg}
+                                                                            disabled={controlsDisabled}
+                                                                            aria-label={`Weight for ${exercise.name}, set ${set.setNumber}`}
+                                                                            onChange={(event) =>
+                                                                                updateSet(
+                                                                                    item,
+                                                                                    set.setNumber,
+                                                                                    "weightKg",
+                                                                                    event.target.value
+                                                                                )
+                                                                            }
+                                                                        />
+                                                                    )}
+
+                                                                    <input
+                                                                        type="number"
+                                                                        min="0"
+                                                                        step="1"
+                                                                        value={set.reps}
+                                                                        disabled={controlsDisabled}
+                                                                        aria-label={`Reps for ${exercise.name}, set ${set.setNumber}`}
+                                                                        onChange={(event) =>
+                                                                            updateSet(
+                                                                                item,
+                                                                                set.setNumber,
+                                                                                "reps",
+                                                                                event.target.value
+                                                                            )
+                                                                        }
+                                                                    />
+
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        className="workouts-set-checkbox"
+                                                                        checked={set.isCompleted}
+                                                                        disabled={controlsDisabled}
+                                                                        aria-label={`Complete ${exercise.name}, set ${set.setNumber}`}
+                                                                        onChange={(event) =>
+                                                                            updateSet(
+                                                                                item,
+                                                                                set.setNumber,
+                                                                                "isCompleted",
+                                                                                event.target.checked
+                                                                            )
+                                                                        }
+                                                                    />
+                                                                </div>
+                                                            ))}
                                                         </div>
 
-                                                        <div className="workouts-set-controls">
+                                                        {isWorkoutCompleted && sets.length === 0 && (
+                                                            <p>No sets performed.</p>
+                                                        )}
+
+                                                        {!isWorkoutCompleted && (
                                                             <button
                                                                 type="button"
-                                                                className="workouts-set-button"
-                                                                onClick={() =>
-                                                                    changeCompletedSets(
-                                                                        exerciseId,
-                                                                        plannedSets,
-                                                                        -1
-                                                                    )
-                                                                }
+                                                                className="workouts-add-button"
                                                                 disabled={
-                                                                    performanceLoading ||
-                                                                    loadedDate !== selectedDate ||
-                                                                    completedSets <= 0
+                                                                    controlsDisabled ||
+                                                                    Math.max(
+                                                                        0,
+                                                                        ...sets.map((set) => set.setNumber)
+                                                                    ) >= 50
                                                                 }
-                                                                aria-label={`Decrease completed sets for ${exercise.name}`}
-                                                            >
-                                                                <Minus size={16} />
-                                                            </button>
-
-                                                            <span className="workouts-set-count">
-                                                                {completedSets} of {plannedSets}
-                                                            </span>
-
-                                                            <button
-                                                                type="button"
-                                                                className="workouts-set-button"
-                                                                onClick={() =>
-                                                                    changeCompletedSets(
-                                                                        exerciseId,
-                                                                        plannedSets,
-                                                                        1
-                                                                    )
-                                                                }
-                                                                disabled={
-                                                                    performanceLoading ||
-                                                                    loadedDate !== selectedDate ||
-                                                                    completedSets >= plannedSets ||
-                                                                    plannedSets <= 0
-                                                                }
-                                                                aria-label={`Increase completed sets for ${exercise.name}`}
+                                                                onClick={() => addWorkoutSet(item)}
                                                             >
                                                                 <Plus size={16} />
+                                                                Add set
                                                             </button>
-                                                        </div>
+                                                        )}
+
                                                     </div>
                                                 ) : (
                                                     <p className="workouts-measurement-note">
@@ -792,9 +1047,79 @@ function WeeklySchedule() {
                                 <p>Add exercises to turn this into a training day.</p>
                             </div>
                         )}
+                        {!selectedDayData?.isRestDay &&
+                            selectedDayData?.exercises?.some(isSetTracked) && (
+                                <div className="workouts-session-actions">
 
+                                    {isWorkoutCompleted ? (
+                                        <div className="workouts-session-completed">
+                                            <Check size={20} />
+                                            Workout completed
+                                        </div>
+                                    ) : (
+                                        <>
+                                            <button
+                                                type="button"
+                                                className="workouts-add-button"
+                                                disabled={
+                                                    controlsDisabled ||
+                                                    !hasUnsavedChanges
+                                                }
+                                                onClick={() =>
+                                                    saveWorkoutPerformance(false)
+                                                }
+                                            >
+                                                {savingPerformance ? (
+                                                    <LoaderCircle size={17} />
+                                                ) : (
+                                                    <Check size={17} />
+                                                )}
+
+                                                {savingPerformance
+                                                    ? "Saving progress..."
+                                                    : "Save progress"}
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                className="workout-primary-button"
+                                                disabled={
+                                                    controlsDisabled ||
+                                                    !Object.values(exerciseSets).some(
+                                                        (sets) =>
+                                                            sets.some(
+                                                                (set) => set.isCompleted
+                                                            )
+                                                    )
+                                                }
+                                                onClick={() =>
+                                                    saveWorkoutPerformance(true)
+                                                }
+                                            >
+                                                {finishingWorkout ? (
+                                                    <LoaderCircle size={17} />
+                                                ) : (
+                                                    <Check size={17} />
+                                                )}
+
+                                                {finishingWorkout
+                                                    ? "Finishing workout..."
+                                                    : "Finish workout"}
+                                            </button>
+                                        </>
+                                    )}
+
+                                </div>
+                            )}
                         <button
+                            type="button"
                             className="workouts-add-button"
+                            disabled={
+                                isWorkoutBusy ||
+                                hasUnsavedChanges ||
+                                performanceLoading ||
+                                loadedDate !== selectedDate
+                            }
                             onClick={() => setEditingDay(true)}
                         >
                             <Plus size={17} />

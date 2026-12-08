@@ -147,14 +147,39 @@ router.put("/", async (req, res) => {
             });
         }
 
-        const { exercises } = req.body ?? {};
+        const { exercises, finishWorkout = false,
+        } = req.body ?? {};
+        if (typeof finishWorkout !== "boolean") {
+            return res.status(400).json({
+                error: "finishWorkout must be a boolean.",
+            });
+        }
 
-        if (!Array.isArray(exercises) || exercises.length > 100) {
+        if (!Array.isArray(exercises) || exercises.length === 0 || exercises.length > 100) {
             return res.status(400).json({
                 error: "Exercises must be an array containing at most 100 items.",
             });
         }
 
+        // const seenIds = new Set();
+
+        // for (const item of exercises) {
+        //     if (
+        //         !item ||
+        //         typeof item.exerciseId !== "string" ||
+        //         !item.exerciseId.trim() ||
+        //         seenIds.has(item.exerciseId) ||
+        //         !Number.isInteger(item.completedSets) ||
+        //         item.completedSets < 0
+        //     ) {
+        //         return res.status(400).json({
+        //             error:
+        //                 "Each exercise needs a unique exerciseId and a non-negative integer completedSets.",
+        //         });
+        //     }
+
+        //     seenIds.add(item.exerciseId);
+        // }
         const seenIds = new Set();
 
         for (const item of exercises) {
@@ -163,18 +188,68 @@ router.put("/", async (req, res) => {
                 typeof item.exerciseId !== "string" ||
                 !item.exerciseId.trim() ||
                 seenIds.has(item.exerciseId) ||
-                !Number.isInteger(item.completedSets) ||
-                item.completedSets < 0
+                !Array.isArray(item.sets) ||
+                item.sets.length === 0 ||
+                item.sets.length > 50
             ) {
                 return res.status(400).json({
-                    error:
-                        "Each exercise needs a unique exerciseId and a non-negative integer completedSets.",
+                    error: "Invalid exercise or sets."
                 });
             }
 
             seenIds.add(item.exerciseId);
-        }
 
+            const seenSetNumbers = new Set();
+
+            for (const set of item.sets) {
+                if (
+                    !set ||
+                    !Number.isInteger(set.setNumber) ||
+                    set.setNumber < 1 ||
+                    set.setNumber > 50 ||
+                    seenSetNumbers.has(set.setNumber) ||
+                    typeof set.isCompleted !== "boolean"
+                ) {
+                    return res.status(400).json({
+                        error: "Invalid or duplicate set."
+                    });
+                }
+
+                seenSetNumbers.add(set.setNumber);
+
+                if (
+                    set.weightKg != null &&
+                    (
+                        typeof set.weightKg !== "number" ||
+                        !Number.isFinite(set.weightKg) ||
+                        set.weightKg < 0
+                    )
+                ) {
+                    return res.status(400).json({
+                        error: "Weight must be a valid non-negative number."
+                    });
+                }
+
+                if (
+                    set.reps != null &&
+                    (
+                        !Number.isInteger(set.reps) ||
+                        set.reps < 0 ||
+                        set.reps > 2147483647
+                    )
+                ) {
+                    return res.status(400).json({
+                        error: "Reps must be a non-negative integer."
+                    });
+                }
+
+                if (set.isCompleted && !(set.reps > 0)) {
+                    return res.status(400).json({
+                        error: "Completed sets require positive repetitions."
+                    });
+                }
+            }
+        }
         const dayOfWeek = date.getUTCDay();
 
         const result = await prisma.$transaction(async (tx) => {
@@ -223,9 +298,9 @@ router.put("/", async (req, res) => {
                     throw new Error("INVALID_TARGET_SETS");
                 }
 
-                if (item.completedSets > planned.targetSets) {
-                    throw new Error("TOO_MANY_COMPLETED_SETS");
-                }
+                // if (item.completedSets > planned.targetSets) {
+                //     throw new Error("TOO_MANY_COMPLETED_SETS");
+                // }
 
                 if (
                     !["WEIGHT_REPS", "BODYWEIGHT_REPS"].includes(
@@ -234,7 +309,16 @@ router.put("/", async (req, res) => {
                 ) {
                     throw new Error("UNSUPPORTED_MEASUREMENT_TYPE");
                 }
+                if (planned.exercise.measurementType === "WEIGHT_REPS") {
+                    for (const set of item.sets) {
+                        if (set.isCompleted && set.weightKg == null) {
+                            throw new Error("WEIGHT_REQUIRED");
+                        }
+                    }
+                }
             }
+
+
 
             const range = getDateRange(date);
 
@@ -242,6 +326,9 @@ router.put("/", async (req, res) => {
                 where: { performedAt: range },
                 orderBy: { createdAt: "asc" },
             });
+            if (session?.status === "COMPLETED") {
+                throw new Error("WORKOUT_ALREADY_COMPLETED");
+            }
 
             if (!session) {
                 session = await tx.workoutSession.create({
@@ -284,28 +371,57 @@ router.put("/", async (req, res) => {
                 }
 
                 // Keep one record per planned set. Completed sets are the first N sets.
-                for (let setNumber = 1; setNumber <= planned.targetSets; setNumber++) {
-                    const isCompleted = setNumber <= item.completedSets;
+                for (const set of item.sets) {
+                    const isBodyweight =
+                        planned.exercise.measurementType === "BODYWEIGHT_REPS";
+
+                    const setData = {
+                        weightKg: isBodyweight
+                            ? null
+                            : set.weightKg ?? null,
+
+                        reps: set.reps ?? null,
+                        isCompleted: set.isCompleted,
+                    };
 
                     await tx.workoutSet.upsert({
                         where: {
                             workoutExerciseId_setNumber: {
                                 workoutExerciseId: workoutExercise.id,
-                                setNumber,
+                                setNumber: set.setNumber,
                             },
                         },
                         create: {
                             workoutExerciseId: workoutExercise.id,
-                            setNumber,
-                            isCompleted,
-                            weightKg: planned.targetWeightKg ?? null,
-                            reps: planned.targetReps ?? null,
+                            setNumber: set.setNumber,
+                            ...setData,
                         },
-                        update: {
-                            isCompleted,
-                        },
+                        update: setData,
                     });
                 }
+            }
+            if (finishWorkout) {
+                const completedSetCount = await tx.workoutSet.count({
+                    where: {
+                        isCompleted: true,
+                        workoutExercise: {
+                            workoutSessionId: session.id,
+                        },
+                    },
+                });
+
+                if (completedSetCount === 0) {
+                    throw new Error("NO_COMPLETED_SETS");
+                }
+
+                await tx.workoutSession.update({
+                    where: {
+                        id: session.id,
+                    },
+                    data: {
+                        status: "COMPLETED",
+                    },
+                });
             }
 
             return tx.workoutSession.findUnique({
@@ -329,6 +445,11 @@ router.put("/", async (req, res) => {
                 error: "No active plan or plan day exists for this date.",
             });
         }
+        if (error.message === "WEIGHT_REQUIRED") {
+            return res.status(400).json({
+                error: "Completed weighted sets require a recorded weight."
+            });
+        }
 
         if (error.message === "EXERCISE_NOT_IN_PLAN") {
             return res.status(400).json({
@@ -336,17 +457,23 @@ router.put("/", async (req, res) => {
             });
         }
 
+        if (error.message === "WORKOUT_ALREADY_COMPLETED") {
+            return res.status(409).json({
+                error: "This workout has already been completed.",
+            });
+        }
+
+        if (error.message === "NO_COMPLETED_SETS") {
+            return res.status(400).json({
+                error: "Complete at least one set before finishing your workout.",
+            });
+        }
         if (error.message === "INVALID_TARGET_SETS") {
             return res.status(400).json({
                 error: "Each exercise must have a positive targetSets value.",
             });
         }
 
-        if (error.message === "TOO_MANY_COMPLETED_SETS") {
-            return res.status(400).json({
-                error: "Completed sets cannot exceed the planned number of sets.",
-            });
-        }
 
         if (error.message === "UNSUPPORTED_MEASUREMENT_TYPE") {
             return res.status(400).json({

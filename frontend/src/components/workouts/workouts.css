@@ -5047,3 +5047,595 @@
     min-height: 46px;
   }
 }
+
+/* =========================================
+   WORKOUT EXECUTION — INDIVIDUAL SET TRACKING
+========================================= */
+
+/* Exercise card alignment */
+
+.workouts-container .workouts-exercise-row {
+  align-items: flex-start;
+}
+
+.workouts-container .workouts-exercise-icon {
+  margin-top: 12px;
+}
+
+.workouts-container .workouts-exercise-info {
+  min-width: 0;
+}
+
+
+/* =========================================
+   SET TRACKER
+========================================= */
+
+.workouts-set-tracker {
+  width: 100%;
+  min-width: 0;
+  margin-top: 20px;
+}
+
+.workouts-set-tracker-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.workouts-container .workouts-set-tracker-top strong {
+  color: #C4B5FD;
+  font-weight: 750;
+}
+
+
+/* =========================================
+   INDIVIDUAL SET TABLE
+========================================= */
+
+.workouts-set-table {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+/* Weighted exercises */
+
+.workouts-set-table.weighted {
+  --set-columns: 44px minmax(0, 1fr)
+    minmax(0, 1fr) 48px;
+}
+
+/* Bodyweight exercises */
+
+.workouts-set-table.bodyweight {
+  --set-columns: 44px minmax(0, 1fr) 48px;
+}
+
+/* Shared grid structure */
+
+.workouts-set-table-header,
+.workouts-set-table-row {
+  display: grid;
+  grid-template-columns: var(--set-columns);
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+
+/* Table header */
+
+.workouts-set-table-header {
+  padding: 4px 12px 8px;
+  color: #9CA3AF;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.3px;
+  text-align: center;
+}
+
+
+/* Individual set row */
+
+.workouts-set-table-row {
+  min-height: 64px;
+  padding: 10px 12px;
+
+  border: 1px solid #393540;
+  border-radius: 11px;
+
+  background: #1C1B21;
+
+  transition:
+    background 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.workouts-set-table-row:hover {
+  border-color: #554078;
+  background: #211E29;
+}
+
+
+/* Set number */
+
+.workouts-set-number {
+  display: grid;
+  place-items: center;
+
+  width: 32px;
+  height: 32px;
+  justify-self: center;
+
+  border: 1px solid #494250;
+  border-radius: 8px;
+
+  background: #28242F;
+  color: #C4B5FD;
+
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+
+/* =========================================
+   WEIGHT AND REPETITION INPUTS
+========================================= */
+
+.workouts-set-table-row input[type="number"] {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  box-sizing: border-box;
+
+  padding: 8px 10px;
+
+  border: 1px solid #45404D;
+  border-radius: 9px;
+  outline: none;
+
+  background: #141318;
+  color: #F5F3FF;
+
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+
+  color-scheme: dark;
+
+  transition:
+    border-color 180ms ease,
+    background 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.workouts-set-table-row input[type="number"]:hover:not(:disabled) {
+  border-color: #75618D;
+}
+
+.workouts-set-table-row input[type="number"]:focus-visible {
+  border-color: #8B5CF6;
+  background: #1C1825;
+  box-shadow: 0 0 0 3px rgb(139 92 246 / 15%);
+}
+
+/* Remove browser number input arrows */
+
+.workouts-set-table-row input[type="number"]::-webkit-inner-spin-button,
+.workouts-set-table-row input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.workouts-set-table-row input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.workouts-set-table-row input[type="number"]:disabled {
+  opacity: 0.75;
+  cursor: not-allowed;
+}
+
+
+/* =========================================
+   SET COMPLETION CHECKBOX
+========================================= */
+
+.workouts-set-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+
+  display: grid;
+  place-items: center;
+  justify-self: center;
+
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  box-sizing: border-box;
+
+  border: 1.5px solid #655A73;
+  border-radius: 8px;
+
+  background: #19171E;
+  cursor: pointer;
+
+  transition:
+    background 180ms ease,
+    border-color 180ms ease,
+    transform 180ms ease;
+}
+
+.workouts-set-checkbox:hover:not(:disabled) {
+  border-color: #A78BFA;
+  background: #2E2145;
+}
+
+.workouts-set-checkbox:checked {
+  border-color: #8B5CF6;
+  background: #8B5CF6;
+}
+
+/* Checkmark */
+
+.workouts-set-checkbox::after {
+  content: "";
+  width: 7px;
+  height: 12px;
+
+  border: solid #FFFFFF;
+  border-width: 0 2px 2px 0;
+
+  transform: translateY(-1px) rotate(45deg) scale(0);
+  transition: transform 150ms ease;
+}
+
+.workouts-set-checkbox:checked::after {
+  transform: translateY(-1px) rotate(45deg) scale(1);
+}
+
+.workouts-set-checkbox:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.workouts-set-checkbox:focus-visible {
+  outline: 2px solid #A78BFA;
+  outline-offset: 4px;
+}
+
+.workouts-set-checkbox:disabled {
+  cursor: not-allowed;
+}
+
+
+/* =========================================
+   COMPLETED SET ROW
+========================================= */
+
+.workouts-set-table-row.completed {
+  border-color: #554078;
+  background: rgb(139 92 246 / 8%);
+}
+
+.workouts-set-table-row.completed .workouts-set-number {
+  border-color: #6D4EA0;
+  background: #33234E;
+  color: #DDD6FE;
+}
+
+.workouts-set-table-row.completed input[type="number"] {
+  border-color: #504064;
+  color: #EDE9FE;
+}
+
+
+/* =========================================
+   ADD SET BUTTON
+========================================= */
+
+.workouts-container .workouts-set-tracker .workouts-add-button {
+  min-height: 42px;
+  margin-top: 12px;
+  padding: 10px 14px;
+
+  border: 1px dashed #554078;
+  border-radius: 10px;
+
+  background: rgb(139 92 246 / 4%);
+  color: #A78BFA;
+
+  font-size: 12px;
+  font-weight: 650;
+
+  transition:
+    background 180ms ease,
+    border-color 180ms ease;
+}
+
+.workouts-container .workouts-set-tracker
+.workouts-add-button:hover:not(:disabled) {
+  border-color: #8B5CF6;
+  background: rgb(139 92 246 / 12%);
+}
+
+
+/* =========================================
+   WORKOUT SESSION ACTIONS
+========================================= */
+
+.workouts-session-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: stretch;
+  gap: 12px;
+
+  margin-top: 26px;
+  padding-top: 24px;
+
+  border-top: 1px solid #393540;
+}
+
+/* Shared button layout */
+
+.workouts-session-actions .workouts-add-button,
+.workouts-session-actions .workout-primary-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 12px 18px;
+  box-sizing: border-box;
+
+  border-radius: 11px;
+
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* Save progress */
+
+.workouts-container .workouts-session-actions .workouts-add-button {
+  border: 1px solid #554078;
+  background: #211B2D;
+  color: #C4B5FD;
+}
+
+.workouts-container .workouts-session-actions
+.workouts-add-button:hover:not(:disabled) {
+  border-color: #8B5CF6;
+  background: #2E2145;
+}
+
+/* Finish workout */
+
+.workouts-container .workouts-session-actions
+.workout-primary-button {
+  border: 1px solid #8B5CF6;
+  background: #8B5CF6;
+  color: #FFFFFF;
+
+  box-shadow: 0 4px 16px rgb(139 92 246 / 18%);
+}
+
+.workouts-container .workouts-session-actions
+.workout-primary-button:hover:not(:disabled) {
+  background: #7C3AED;
+  border-color: #7C3AED;
+  box-shadow: 0 6px 20px rgb(139 92 246 / 24%);
+}
+
+
+/* =========================================
+   DISABLED BUTTON STATES
+========================================= */
+
+.workouts-container .workouts-session-actions button:disabled,
+.workouts-container .workouts-set-tracker button:disabled,
+.workouts-container .workouts-day-panel > .workouts-add-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* Prevent hover effects on disabled buttons */
+
+.workouts-container .workouts-session-actions
+.workout-primary-button:disabled:hover {
+  background: #8B5CF6;
+  border-color: #8B5CF6;
+}
+
+.workouts-container .workouts-day-panel
+.workouts-add-button:disabled:hover {
+  background: transparent;
+  border-color: #554078;
+}
+
+.workouts-container .workouts-day-panel button:focus-visible {
+  outline: 2px solid #A78BFA;
+  outline-offset: 3px;
+}
+
+
+/* =========================================
+   WORKOUT COMPLETED STATE
+========================================= */
+
+.workouts-session-completed {
+  grid-column: 1 / -1;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+
+  min-height: 54px;
+  padding: 14px 20px;
+  box-sizing: border-box;
+
+  border: 1px solid rgb(74 222 128 / 30%);
+  border-radius: 12px;
+
+  background: rgb(74 222 128 / 8%);
+  color: #86EFAC;
+
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.workouts-session-completed svg {
+  flex-shrink: 0;
+  color: #4ADE80;
+}
+
+
+/* =========================================
+   SAVING / FINISHING ANIMATION
+========================================= */
+
+.workouts-session-actions .lucide-loader-circle {
+  animation: workouts-status-spin 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workouts-set-table-row,
+  .workouts-set-checkbox,
+  .workouts-set-checkbox::after,
+  .workouts-set-table-row input[type="number"] {
+    transition: none;
+  }
+
+  .workouts-session-actions .lucide-loader-circle,
+  .workouts-performance-status .lucide-loader-circle {
+    animation: none;
+  }
+}
+
+
+/* =========================================
+   RESPONSIVE LAYOUT — TABLET
+========================================= */
+
+@media (max-width: 768px) {
+  .workouts-container .workouts-exercise-row {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr);
+    align-items: start;
+    gap: 10px;
+  }
+
+  .workouts-container .workouts-exercise-info {
+    display: contents;
+  }
+
+  .workouts-exercise-info > h3,
+  .workouts-exercise-info > p {
+    grid-column: 2;
+  }
+
+  .workouts-exercise-info > h3 {
+    align-self: center;
+    grid-row: 1;
+  }
+
+  .workouts-exercise-info > .workouts-set-tracker {
+    grid-column: 1 / -1;
+  }
+
+  .workouts-container .workouts-exercise-icon {
+    display: none;
+  }
+
+  .workouts-set-table-header,
+  .workouts-set-table-row {
+    gap: 10px;
+  }
+}
+
+
+/* =========================================
+   RESPONSIVE LAYOUT — MOBILE
+========================================= */
+
+@media (max-width: 480px) {
+  .workouts-container .workouts-exercise-row {
+    padding: 14px 10px;
+  }
+
+  .workouts-set-table.weighted {
+    --set-columns: 32px minmax(0, 1fr)
+      minmax(0, 1fr) 36px;
+  }
+
+  .workouts-set-table.bodyweight {
+    --set-columns: 32px minmax(0, 1fr) 36px;
+  }
+
+  .workouts-set-table-header,
+  .workouts-set-table-row {
+    gap: 7px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .workouts-set-table-header {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+
+  .workouts-set-table-row {
+    min-height: 58px;
+    border-radius: 9px;
+  }
+
+  .workouts-set-number {
+    width: 27px;
+    height: 30px;
+    font-size: 12px;
+  }
+
+  .workouts-set-table-row input[type="number"] {
+    height: 40px;
+    padding: 6px 4px;
+
+    /* Prevent automatic zoom on iOS */
+    font-size: 16px;
+  }
+
+  .workouts-set-checkbox {
+    width: 25px;
+    height: 25px;
+    border-radius: 7px;
+  }
+
+  .workouts-session-actions {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    margin-top: 20px;
+    padding-top: 20px;
+  }
+
+  .workouts-session-actions .workouts-add-button,
+  .workouts-session-actions .workout-primary-button {
+    min-height: 48px;
+  }
+
+  .workouts-session-completed {
+    font-size: 13px;
+  }
+}
