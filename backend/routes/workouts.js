@@ -1,10 +1,53 @@
-
 import { Router } from "express";
+import { randomUUID } from "node:crypto";
 import prisma from "../prisma.js";
 
 const router = Router();
 
-// Validate YYYY-MM-DD and interpret it consistently as a calendar date.
+// Temporary diagnostics.
+const WORKOUT_ROUTE_VERSION = "workouts-sets-debug-v1";
+
+console.info(`[workouts:${WORKOUT_ROUTE_VERSION}] Router loaded`, {
+    module: import.meta.url,
+    commit: process.env.RENDER_GIT_COMMIT ?? "unknown",
+});
+
+// Request-level diagnostic middleware.
+router.use((req, res, next) => {
+    const requestId = randomUUID();
+    const startedAt = Date.now();
+    const prefix = `[workouts:${WORKOUT_ROUTE_VERSION}:${requestId}]`;
+
+    res.locals.workoutDebugPrefix = prefix;
+
+    res.setHeader(
+        "X-Workout-Route-Version",
+        WORKOUT_ROUTE_VERSION
+    );
+
+    res.setHeader(
+        "X-Workout-Request-Id",
+        requestId
+    );
+
+    console.info(`${prefix} Request received`, {
+        method: req.method,
+        path: req.path,
+        hasDate: req.query.date !== undefined,
+    });
+
+    res.once("finish", () => {
+        console.info(`${prefix} Response sent`, {
+            status: res.statusCode,
+            elapsedMs: Date.now() - startedAt,
+        });
+    });
+
+    next();
+});
+
+// Validate YYYY-MM-DD and interpret it consistently
+// as a calendar date.
 function parseDate(value) {
     if (
         typeof value !== "string" ||
@@ -28,13 +71,20 @@ function parseDate(value) {
 function getDateRange(date) {
     const start = new Date(date);
     const end = new Date(date);
+
     end.setUTCDate(end.getUTCDate() + 1);
 
-    return { gte: start, lt: end };
+    return {
+        gte: start,
+        lt: end,
+    };
 }
 
+// ==========================================
+// GET WORKOUT BY DATE
 // GET /api/workouts?date=YYYY-MM-DD
-// Retrieve saved performance for one calendar date.
+// ==========================================
+
 router.get("/", async (req, res) => {
     try {
         const date = parseDate(req.query.date);
@@ -49,13 +99,20 @@ router.get("/", async (req, res) => {
             where: {
                 performedAt: getDateRange(date),
             },
+
             include: {
                 exercises: {
-                    orderBy: { sortOrder: "asc" },
+                    orderBy: {
+                        sortOrder: "asc",
+                    },
+
                     include: {
                         exercise: true,
+
                         sets: {
-                            orderBy: { setNumber: "asc" },
+                            orderBy: {
+                                setNumber: "asc",
+                            },
                         },
                     },
                 },
@@ -63,6 +120,7 @@ router.get("/", async (req, res) => {
         });
 
         return res.json({ session });
+
     } catch (error) {
         console.error("Error fetching workout:", error);
 
@@ -72,25 +130,11 @@ router.get("/", async (req, res) => {
     }
 });
 
-// PUT /api/workouts?date=YYYY-MM-DD
-//
-// Body:
-// {
-//   "exercises": [
-//     { "exerciseId": "exercise-id", "completedSets": 2 }
-//   ]
-// }
-//
-// The server gets each exercise's targetSets from the saved weekly plan.
-// The client cannot override the planned number of sets.
+// ==========================================
+// GET WORKOUT HISTORY
+// GET /api/workouts/history
+// ==========================================
 
-
-/**
- * GET /api/workouts/history
- *
- * Read-only workout history.
- * Returns the 50 most recent sessions with their exercises and sets.
- */
 router.get("/history", async (req, res) => {
     try {
         const rawLimit = req.query.limit ?? "50";
@@ -113,14 +157,22 @@ router.get("/history", async (req, res) => {
                 { performedAt: "desc" },
                 { createdAt: "desc" },
             ],
+
             take: limit,
+
             include: {
                 exercises: {
-                    orderBy: { sortOrder: "asc" },
+                    orderBy: {
+                        sortOrder: "asc",
+                    },
+
                     include: {
                         exercise: true,
+
                         sets: {
-                            orderBy: { setNumber: "asc" },
+                            orderBy: {
+                                setNumber: "asc",
+                            },
                         },
                     },
                 },
@@ -128,6 +180,7 @@ router.get("/history", async (req, res) => {
         });
 
         return res.json({ sessions });
+
     } catch (error) {
         console.error("Error fetching workout history:", error);
 
@@ -137,49 +190,156 @@ router.get("/history", async (req, res) => {
     }
 });
 
+// ==========================================
+// SAVE OR FINISH WORKOUT
+// PUT /api/workouts?date=YYYY-MM-DD
+//
+// Expected body:
+// {
+//   exercises: [
+//     {
+//       exerciseId: "...",
+//       sets: [
+//         {
+//           setNumber: 1,
+//           weightKg: 40,
+//           reps: 12,
+//           isCompleted: true
+//         }
+//       ]
+//     }
+//   ],
+//   finishWorkout: false
+// }
+// ==========================================
+
 router.put("/", async (req, res) => {
+    const prefix = res.locals.workoutDebugPrefix;
+
+    const log = (stage, details = {}) =>
+        console.info(`${prefix} ${stage}`, details);
+
+    const warn = (stage, details = {}) =>
+        console.warn(`${prefix} ${stage}`, details);
+
+    let stage = "request validation";
+
     try {
+        // ==========================================
+        // REQUEST DIAGNOSTICS
+        // ==========================================
+
+        // Log the payload structure without logging
+        // actual workout measurements.
+
+        const rawExercises = req.body?.exercises;
+
+        log("PUT handler entered", {
+            bodyKeys: Object.keys(req.body ?? {}),
+
+            finishWorkoutType:
+                typeof req.body?.finishWorkout,
+
+            exercisesIsArray:
+                Array.isArray(rawExercises),
+
+            exerciseCount:
+                Array.isArray(rawExercises)
+                    ? rawExercises.length
+                    : null,
+
+            exerciseShapes:
+                Array.isArray(rawExercises)
+                    ? rawExercises.slice(0, 100).map(
+                        (item, index) => ({
+                            index,
+
+                            keys:
+                                item &&
+                                typeof item === "object"
+                                    ? Object.keys(item)
+                                    : [],
+
+                            exerciseIdType:
+                                typeof item?.exerciseId,
+
+                            hasLegacyCompletedSets:
+                                item != null &&
+                                Object.hasOwn(
+                                    item,
+                                    "completedSets"
+                                ),
+
+                            setsIsArray:
+                                Array.isArray(item?.sets),
+
+                            setCount:
+                                Array.isArray(item?.sets)
+                                    ? item.sets.length
+                                    : null,
+
+                            firstSetKeys:
+                                Array.isArray(item?.sets) &&
+                                item.sets[0] &&
+                                typeof item.sets[0] === "object"
+                                    ? Object.keys(item.sets[0])
+                                    : [],
+                        })
+                    )
+                    : [],
+        });
+
+        // ==========================================
+        // DATE VALIDATION
+        // ==========================================
+
         const date = parseDate(req.query.date);
 
         if (!date) {
+            warn("Validation rejected: Invalid date");
+
             return res.status(400).json({
                 error: "Provide a valid date using YYYY-MM-DD.",
             });
         }
 
-        const { exercises, finishWorkout = false,
+        // ==========================================
+        // REQUEST BODY VALIDATION
+        // ==========================================
+
+        const {
+            exercises,
+            finishWorkout = false,
         } = req.body ?? {};
+
         if (typeof finishWorkout !== "boolean") {
+            warn(
+                "Validation rejected: Invalid finishWorkout"
+            );
+
             return res.status(400).json({
                 error: "finishWorkout must be a boolean.",
             });
         }
 
-        if (!Array.isArray(exercises) || exercises.length === 0 || exercises.length > 100) {
+        if (
+            !Array.isArray(exercises) ||
+            exercises.length === 0 ||
+            exercises.length > 100
+        ) {
+            warn(
+                "Validation rejected: Invalid exercises array"
+            );
+
             return res.status(400).json({
                 error: "Exercises must be an array containing at most 100 items.",
             });
         }
 
-        // const seenIds = new Set();
+        // ==========================================
+        // EXERCISE AND SET VALIDATION
+        // ==========================================
 
-        // for (const item of exercises) {
-        //     if (
-        //         !item ||
-        //         typeof item.exerciseId !== "string" ||
-        //         !item.exerciseId.trim() ||
-        //         seenIds.has(item.exerciseId) ||
-        //         !Number.isInteger(item.completedSets) ||
-        //         item.completedSets < 0
-        //     ) {
-        //         return res.status(400).json({
-        //             error:
-        //                 "Each exercise needs a unique exerciseId and a non-negative integer completedSets.",
-        //         });
-        //     }
-
-        //     seenIds.add(item.exerciseId);
-        // }
         const seenIds = new Set();
 
         for (const item of exercises) {
@@ -192,8 +352,12 @@ router.put("/", async (req, res) => {
                 item.sets.length === 0 ||
                 item.sets.length > 50
             ) {
+                warn(
+                    "Validation rejected: Invalid exercise or sets"
+                );
+
                 return res.status(400).json({
-                    error: "Invalid exercise or sets."
+                    error: "Invalid exercise or sets.",
                 });
             }
 
@@ -202,6 +366,8 @@ router.put("/", async (req, res) => {
             const seenSetNumbers = new Set();
 
             for (const set of item.sets) {
+                // Validate set number and completion status.
+
                 if (
                     !set ||
                     !Number.isInteger(set.setNumber) ||
@@ -210,12 +376,18 @@ router.put("/", async (req, res) => {
                     seenSetNumbers.has(set.setNumber) ||
                     typeof set.isCompleted !== "boolean"
                 ) {
+                    warn(
+                        "Validation rejected: Invalid or duplicate set"
+                    );
+
                     return res.status(400).json({
-                        error: "Invalid or duplicate set."
+                        error: "Invalid or duplicate set.",
                     });
                 }
 
                 seenSetNumbers.add(set.setNumber);
+
+                // Validate weight.
 
                 if (
                     set.weightKg != null &&
@@ -225,10 +397,16 @@ router.put("/", async (req, res) => {
                         set.weightKg < 0
                     )
                 ) {
+                    warn(
+                        "Validation rejected: Invalid weight"
+                    );
+
                     return res.status(400).json({
-                        error: "Weight must be a valid non-negative number."
+                        error: "Weight must be a valid non-negative number.",
                     });
                 }
+
+                // Validate repetitions.
 
                 if (
                     set.reps != null &&
@@ -238,251 +416,531 @@ router.put("/", async (req, res) => {
                         set.reps > 2147483647
                     )
                 ) {
+                    warn(
+                        "Validation rejected: Invalid repetitions"
+                    );
+
                     return res.status(400).json({
-                        error: "Reps must be a non-negative integer."
+                        error: "Reps must be a non-negative integer.",
                     });
                 }
 
-                if (set.isCompleted && !(set.reps > 0)) {
+                // A performed set must have positive reps.
+
+                if (
+                    set.isCompleted &&
+                    !(set.reps > 0)
+                ) {
+                    warn(
+                        "Validation rejected: Completed set has no positive repetitions"
+                    );
+
                     return res.status(400).json({
-                        error: "Completed sets require positive repetitions."
+                        error: "Completed sets require positive repetitions.",
                     });
                 }
             }
         }
+
+        log("Payload validation passed", {
+            finishWorkout,
+
+            exerciseCount: exercises.length,
+
+            setCount: exercises.reduce(
+                (total, item) =>
+                    total + item.sets.length,
+                0
+            ),
+        });
+
         const dayOfWeek = date.getUTCDay();
 
-        const result = await prisma.$transaction(async (tx) => {
-            const plan = await tx.trainingPlan.findFirst({
-                where: { isActive: true },
-                orderBy: { createdAt: "asc" },
-                include: {
-                    days: {
-                        where: { dayOfWeek },
-                        include: {
-                            exercises: {
-                                orderBy: { sortOrder: "asc" },
-                                include: { exercise: true },
+        // ==========================================
+        // DATABASE TRANSACTION
+        // ==========================================
+
+        stage = "transaction start";
+
+        const result = await prisma.$transaction(
+            async (tx) => {
+                log("Transaction started");
+
+                // ==========================================
+                // FETCH ACTIVE TRAINING PLAN
+                // ==========================================
+
+                stage = "load active plan";
+
+                const plan = await tx.trainingPlan.findFirst({
+                    where: {
+                        isActive: true,
+                    },
+
+                    orderBy: {
+                        createdAt: "asc",
+                    },
+
+                    include: {
+                        days: {
+                            where: {
+                                dayOfWeek,
+                            },
+
+                            include: {
+                                exercises: {
+                                    orderBy: {
+                                        sortOrder: "asc",
+                                    },
+
+                                    include: {
+                                        exercise: true,
+                                    },
+                                },
                             },
                         },
                     },
-                },
-            });
+                });
 
-            if (!plan) {
-                throw new Error("NO_ACTIVE_PLAN");
-            }
-
-            const planDay = plan.days[0];
-
-            if (!planDay) {
-                throw new Error("NO_PLAN_DAY");
-            }
-
-            const plannedByExerciseId = new Map(
-                planDay.exercises.map((item) => [item.exerciseId, item])
-            );
-
-            // Validate against the actual plan, not arbitrary client-supplied IDs.
-            for (const item of exercises) {
-                const planned = plannedByExerciseId.get(item.exerciseId);
-
-                if (!planned) {
-                    throw new Error("EXERCISE_NOT_IN_PLAN");
+                if (!plan) {
+                    throw new Error("NO_ACTIVE_PLAN");
                 }
 
-                if (
-                    !Number.isInteger(planned.targetSets) ||
-                    planned.targetSets < 1
-                ) {
-                    throw new Error("INVALID_TARGET_SETS");
+                const planDay = plan.days[0];
+
+                if (!planDay) {
+                    throw new Error("NO_PLAN_DAY");
                 }
 
-                // if (item.completedSets > planned.targetSets) {
-                //     throw new Error("TOO_MANY_COMPLETED_SETS");
-                // }
-
-                if (
-                    !["WEIGHT_REPS", "BODYWEIGHT_REPS"].includes(
-                        planned.exercise.measurementType
+                const plannedByExerciseId = new Map(
+                    planDay.exercises.map(
+                        (item) => [
+                            item.exerciseId,
+                            item,
+                        ]
                     )
-                ) {
-                    throw new Error("UNSUPPORTED_MEASUREMENT_TYPE");
-                }
-                if (planned.exercise.measurementType === "WEIGHT_REPS") {
-                    for (const set of item.sets) {
-                        if (set.isCompleted && set.weightKg == null) {
-                            throw new Error("WEIGHT_REQUIRED");
+                );
+
+                log("Plan day loaded", {
+                    plannedExerciseCount:
+                        planDay.exercises.length,
+                });
+
+                // ==========================================
+                // VALIDATE AGAINST ACTIVE PLAN
+                // ==========================================
+
+                stage = "validate exercises against plan";
+
+                for (const item of exercises) {
+                    const planned =
+                        plannedByExerciseId.get(
+                            item.exerciseId
+                        );
+
+                    if (!planned) {
+                        throw new Error(
+                            "EXERCISE_NOT_IN_PLAN"
+                        );
+                    }
+
+                    if (
+                        !Number.isInteger(
+                            planned.targetSets
+                        ) ||
+                        planned.targetSets < 1
+                    ) {
+                        throw new Error(
+                            "INVALID_TARGET_SETS"
+                        );
+                    }
+
+                    if (
+                        ![
+                            "WEIGHT_REPS",
+                            "BODYWEIGHT_REPS",
+                        ].includes(
+                            planned.exercise.measurementType
+                        )
+                    ) {
+                        throw new Error(
+                            "UNSUPPORTED_MEASUREMENT_TYPE"
+                        );
+                    }
+
+                    // Weighted exercises require a
+                    // recorded weight for completed sets.
+
+                    if (
+                        planned.exercise.measurementType ===
+                        "WEIGHT_REPS"
+                    ) {
+                        for (const set of item.sets) {
+                            if (
+                                set.isCompleted &&
+                                set.weightKg == null
+                            ) {
+                                throw new Error(
+                                    "WEIGHT_REQUIRED"
+                                );
+                            }
                         }
                     }
                 }
-            }
 
+                log("Plan validation passed");
 
+                // ==========================================
+                // FIND OR CREATE WORKOUT SESSION
+                // ==========================================
 
-            const range = getDateRange(date);
+                stage = "find or create workout session";
 
-            let session = await tx.workoutSession.findFirst({
-                where: { performedAt: range },
-                orderBy: { createdAt: "asc" },
-            });
-            if (session?.status === "COMPLETED") {
-                throw new Error("WORKOUT_ALREADY_COMPLETED");
-            }
+                const range = getDateRange(date);
 
-            if (!session) {
-                session = await tx.workoutSession.create({
-                    data: {
-                        performedAt: date,
-                        status: "IN_PROGRESS",
-                    },
-                });
-            }
-            // Find the next available sort order in this workout session.
-            const maxSortOrder = await tx.workoutExercise.aggregate({
-                where: {
-                    workoutSessionId: session.id,
-                },
-                _max: {
-                    sortOrder: true,
-                },
-            });
-
-            let nextSortOrder = (maxSortOrder._max.sortOrder ?? -1) + 1;
-
-            for (const item of exercises) {
-                const planned = plannedByExerciseId.get(item.exerciseId);
-
-                let workoutExercise = await tx.workoutExercise.findFirst({
-                    where: {
-                        workoutSessionId: session.id,
-                        exerciseId: item.exerciseId,
-                    },
-                });
-
-                if (!workoutExercise) {
-                    workoutExercise = await tx.workoutExercise.create({
-                        data: {
-                            workoutSessionId: session.id,
-                            exerciseId: item.exerciseId,
-                            sortOrder: nextSortOrder++,
-                        },
-                    });
-                }
-
-                // Keep one record per planned set. Completed sets are the first N sets.
-                for (const set of item.sets) {
-                    const isBodyweight =
-                        planned.exercise.measurementType === "BODYWEIGHT_REPS";
-
-                    const setData = {
-                        weightKg: isBodyweight
-                            ? null
-                            : set.weightKg ?? null,
-
-                        reps: set.reps ?? null,
-                        isCompleted: set.isCompleted,
-                    };
-
-                    await tx.workoutSet.upsert({
+                let session =
+                    await tx.workoutSession.findFirst({
                         where: {
-                            workoutExerciseId_setNumber: {
-                                workoutExerciseId: workoutExercise.id,
-                                setNumber: set.setNumber,
-                            },
+                            performedAt: range,
                         },
-                        create: {
-                            workoutExerciseId: workoutExercise.id,
-                            setNumber: set.setNumber,
-                            ...setData,
+
+                        orderBy: {
+                            createdAt: "asc",
                         },
-                        update: setData,
                     });
-                }
-            }
-            if (finishWorkout) {
-                const completedSetCount = await tx.workoutSet.count({
-                    where: {
-                        isCompleted: true,
-                        workoutExercise: {
-                            workoutSessionId: session.id,
-                        },
-                    },
+
+                log("Session lookup finished", {
+                    found: Boolean(session),
+
+                    status:
+                        session?.status ?? null,
                 });
 
-                if (completedSetCount === 0) {
-                    throw new Error("NO_COMPLETED_SETS");
+                // Completed workouts are read-only.
+
+                if (session?.status === "COMPLETED") {
+                    throw new Error(
+                        "WORKOUT_ALREADY_COMPLETED"
+                    );
                 }
 
-                await tx.workoutSession.update({
+                if (!session) {
+                    session =
+                        await tx.workoutSession.create({
+                            data: {
+                                performedAt: date,
+
+                                status: "IN_PROGRESS",
+                            },
+                        });
+                }
+
+                log("Workout session ready", {
+                    status: session.status,
+                });
+
+                // ==========================================
+                // DETERMINE EXERCISE SORT ORDER
+                // ==========================================
+
+                stage = "calculate exercise sort order";
+
+                const maxSortOrder =
+                    await tx.workoutExercise.aggregate({
+                        where: {
+                            workoutSessionId: session.id,
+                        },
+
+                        _max: {
+                            sortOrder: true,
+                        },
+                    });
+
+                let nextSortOrder =
+                    (maxSortOrder._max.sortOrder ?? -1) + 1;
+
+                let upsertedSetCount = 0;
+
+                // ==========================================
+                // SAVE WORKOUT EXERCISES AND SETS
+                // ==========================================
+
+                stage =
+                    "persist workout exercises and sets";
+
+                for (const item of exercises) {
+                    const planned =
+                        plannedByExerciseId.get(
+                            item.exerciseId
+                        );
+
+                    let workoutExercise =
+                        await tx.workoutExercise.findFirst({
+                            where: {
+                                workoutSessionId:
+                                    session.id,
+
+                                exerciseId:
+                                    item.exerciseId,
+                            },
+                        });
+
+                    if (!workoutExercise) {
+                        workoutExercise =
+                            await tx.workoutExercise.create({
+                                data: {
+                                    workoutSessionId:
+                                        session.id,
+
+                                    exerciseId:
+                                        item.exerciseId,
+
+                                    sortOrder:
+                                        nextSortOrder++,
+                                },
+                            });
+                    }
+
+                    // Store actual individual set
+                    // measurements, including draft sets.
+
+                    for (const set of item.sets) {
+                        const isBodyweight =
+                            planned.exercise.measurementType ===
+                            "BODYWEIGHT_REPS";
+
+                        const setData = {
+                            weightKg: isBodyweight
+                                ? null
+                                : set.weightKg ?? null,
+
+                            reps: set.reps ?? null,
+
+                            isCompleted:
+                                set.isCompleted,
+                        };
+
+                        await tx.workoutSet.upsert({
+                            where: {
+                                workoutExerciseId_setNumber: {
+                                    workoutExerciseId:
+                                        workoutExercise.id,
+
+                                    setNumber:
+                                        set.setNumber,
+                                },
+                            },
+
+                            create: {
+                                workoutExerciseId:
+                                    workoutExercise.id,
+
+                                setNumber:
+                                    set.setNumber,
+
+                                ...setData,
+                            },
+
+                            update: setData,
+                        });
+
+                        upsertedSetCount += 1;
+                    }
+                }
+
+                log(
+                    "Set upserts finished (transaction not yet committed)",
+                    {
+                        upsertedSetCount,
+                    }
+                );
+
+                // ==========================================
+                // FINISH WORKOUT
+                // ==========================================
+
+                if (finishWorkout) {
+                    stage =
+                        "validate workout completion";
+
+                    const completedSetCount =
+                        await tx.workoutSet.count({
+                            where: {
+                                isCompleted: true,
+
+                                workoutExercise: {
+                                    workoutSessionId:
+                                        session.id,
+                                },
+                            },
+                        });
+
+                    log(
+                        "Completion eligibility checked",
+                        {
+                            completedSetCount,
+                        }
+                    );
+
+                    // At least one set must have been
+                    // performed. Planned targets do not
+                    // determine workout completion.
+
+                    if (completedSetCount === 0) {
+                        throw new Error(
+                            "NO_COMPLETED_SETS"
+                        );
+                    }
+
+                    stage = "mark session completed";
+
+                    await tx.workoutSession.update({
+                        where: {
+                            id: session.id,
+                        },
+
+                        data: {
+                            status: "COMPLETED",
+                        },
+                    });
+                }
+
+                // ==========================================
+                // RETURN UPDATED WORKOUT SESSION
+                // ==========================================
+
+                stage = "read saved session";
+
+                return tx.workoutSession.findUnique({
                     where: {
                         id: session.id,
                     },
-                    data: {
-                        status: "COMPLETED",
+
+                    include: {
+                        exercises: {
+                            orderBy: {
+                                sortOrder: "asc",
+                            },
+
+                            include: {
+                                exercise: true,
+
+                                sets: {
+                                    orderBy: {
+                                        setNumber: "asc",
+                                    },
+                                },
+                            },
+                        },
                     },
                 });
             }
+        );
 
-            return tx.workoutSession.findUnique({
-                where: { id: session.id },
-                include: {
-                    exercises: {
-                        orderBy: { sortOrder: "asc" },
-                        include: {
-                            exercise: true,
-                            sets: { orderBy: { setNumber: "asc" } },
-                        },
-                    },
-                },
-            });
+        // The transaction has successfully committed.
+
+        log("Transaction committed", {
+            status: result?.status ?? null,
+
+            exerciseCount:
+                result?.exercises?.length ?? 0,
         });
 
-        return res.json({ session: result });
+        return res.json({
+            session: result,
+        });
+
     } catch (error) {
-        if (error.message === "NO_ACTIVE_PLAN" || error.message === "NO_PLAN_DAY") {
+        // ==========================================
+        // ERROR HANDLING AND DIAGNOSTICS
+        // ==========================================
+
+        const knownErrors = [
+            "NO_ACTIVE_PLAN",
+            "NO_PLAN_DAY",
+            "WEIGHT_REQUIRED",
+            "EXERCISE_NOT_IN_PLAN",
+            "WORKOUT_ALREADY_COMPLETED",
+            "NO_COMPLETED_SETS",
+            "INVALID_TARGET_SETS",
+            "UNSUPPORTED_MEASUREMENT_TYPE",
+        ];
+
+        warn("PUT failed", {
+            stage,
+
+            reason:
+                knownErrors.includes(error.message)
+                    ? error.message
+                    : "Unexpected error",
+
+            code: error.code ?? null,
+        });
+
+        if (
+            error.message === "NO_ACTIVE_PLAN" ||
+            error.message === "NO_PLAN_DAY"
+        ) {
             return res.status(404).json({
                 error: "No active plan or plan day exists for this date.",
             });
         }
+
         if (error.message === "WEIGHT_REQUIRED") {
             return res.status(400).json({
-                error: "Completed weighted sets require a recorded weight."
+                error: "Completed weighted sets require a recorded weight.",
             });
         }
 
-        if (error.message === "EXERCISE_NOT_IN_PLAN") {
+        if (
+            error.message === "EXERCISE_NOT_IN_PLAN"
+        ) {
             return res.status(400).json({
                 error: "An exercise is not part of the selected day's plan.",
             });
         }
 
-        if (error.message === "WORKOUT_ALREADY_COMPLETED") {
+        if (
+            error.message ===
+            "WORKOUT_ALREADY_COMPLETED"
+        ) {
             return res.status(409).json({
                 error: "This workout has already been completed.",
             });
         }
 
-        if (error.message === "NO_COMPLETED_SETS") {
+        if (
+            error.message === "NO_COMPLETED_SETS"
+        ) {
             return res.status(400).json({
                 error: "Complete at least one set before finishing your workout.",
             });
         }
-        if (error.message === "INVALID_TARGET_SETS") {
+
+        if (
+            error.message === "INVALID_TARGET_SETS"
+        ) {
             return res.status(400).json({
                 error: "Each exercise must have a positive targetSets value.",
             });
         }
 
-
-        if (error.message === "UNSUPPORTED_MEASUREMENT_TYPE") {
+        if (
+            error.message ===
+            "UNSUPPORTED_MEASUREMENT_TYPE"
+        ) {
             return res.status(400).json({
-                error:
-                    "Set counters currently support WEIGHT_REPS and BODYWEIGHT_REPS exercises.",
+                error: "Set counters currently support WEIGHT_REPS and BODYWEIGHT_REPS exercises.",
             });
         }
 
-        console.error("Error saving workout:", error);
+        console.error(
+            `${prefix} Unexpected save error`,
+            {
+                name: error.name,
+                code: error.code ?? null,
+            }
+        );
 
         return res.status(500).json({
             error: "Failed to save workout.",
