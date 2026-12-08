@@ -1,7 +1,9 @@
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import prisma from "../prisma.js";
-
+import {
+    getExercisePerformance,
+} from "../services/workouts/performance.service.js";
 const router = Router();
 
 // Temporary diagnostics.
@@ -947,5 +949,122 @@ router.put("/", async (req, res) => {
         });
     }
 });
+
+// ==========================================
+// GET EXERCISE PERFORMANCE
+//
+// GET /api/workouts/exercises/:exerciseId/performance
+// ==========================================
+
+router.get(
+    "/exercises/:exerciseId/performance",
+    async (req, res) => {
+        try {
+            const { exerciseId } = req.params;
+
+            const {
+                from: rawFrom,
+                to: rawTo,
+            } = req.query;
+
+            if (
+                typeof exerciseId !== "string" ||
+                !exerciseId.trim()
+            ) {
+                return res.status(400).json({
+                    error: "A valid exercise ID is required.",
+                });
+            }
+
+            const from =
+                rawFrom !== undefined
+                    ? parseDate(rawFrom)
+                    : null;
+
+            const to =
+                rawTo !== undefined
+                    ? parseDate(rawTo)
+                    : null;
+
+            if (
+                rawFrom !== undefined &&
+                !from
+            ) {
+                return res.status(400).json({
+                    error:
+                        "Invalid from date. Use YYYY-MM-DD.",
+                });
+            }
+
+            if (
+                rawTo !== undefined &&
+                !to
+            ) {
+                return res.status(400).json({
+                    error:
+                        "Invalid to date. Use YYYY-MM-DD.",
+                });
+            }
+
+            if (from && to && from > to) {
+                return res.status(400).json({
+                    error:
+                        "The from date cannot be after the to date.",
+                });
+            }
+
+            // Include the entirety of the end date.
+
+            const toExclusive = to
+                ? getDateRange(to).lt
+                : null;
+
+            console.info(
+                "[Performance] Fetching exercise performance",
+                {
+                    hasFromDate: Boolean(from),
+                    hasToDate: Boolean(to),
+                }
+            );
+
+            const performance =
+                await getExercisePerformance({
+                    exerciseId,
+                    from,
+                    toExclusive,
+                });
+
+            if (!performance) {
+                return res.status(404).json({
+                    error: "Exercise not found.",
+                });
+            }
+
+            console.info(
+                "[Performance] Performance loaded",
+                {
+                    sessionCount:
+                        performance.summary.totalSessions,
+                }
+            );
+
+            return res.json({
+                performance,
+            });
+
+        } catch (error) {
+            console.error(
+                "[Performance] Failed to load performance:",
+                error.name,
+                error.code ?? ""
+            );
+
+            return res.status(500).json({
+                error:
+                    "Failed to load exercise performance.",
+            });
+        }
+    }
+);
 
 export default router;

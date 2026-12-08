@@ -9,6 +9,7 @@ import {
 import ExerciseLibrary from "./ExerciseLibrary";
 import WeeklySchedule from "./WeeklySchedule";
 import WorkoutLog from "./WorkoutLog";
+ import Performance from "./Performance";
 import "./workouts.css";
 
 const tabs = [
@@ -30,17 +31,7 @@ function Workouts() {
         return <WorkoutLog/>
 
       case "performance":
-        return (
-          <div className="workouts-placeholder">
-            <ChartNoAxesCombined size={30} />
-            <h2>Performance</h2>
-            <p>
-              Track exercise progress, strength improvements, and
-              your training history.
-            </p>
-            <span>Coming next</span>
-          </div>
-        );
+        return <Performance/>
 
       case "exercises":
         return  <ExerciseLibrary />;;
