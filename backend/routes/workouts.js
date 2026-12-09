@@ -1,9 +1,12 @@
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import prisma from "../prisma.js";
+// import {
+//     getExercisePerformance,
+// } from "../services/workouts/performance.service.js";
 import {
     getExercisePerformance,
-} from "../services/workouts/performance.service.js";
+} from "../services/workouts/performanceService.js";
 const router = Router();
 
 // Temporary diagnostics.

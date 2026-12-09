@@ -5,11 +5,16 @@ import {
     CalendarDays,
     Layers,
     TrendingUp,
+    TrendingDown,
     ChartNoAxesCombined,
     ChevronDown,
     Check,
     RefreshCw,
     LoaderCircle,
+    Trophy,
+    Percent,
+    Info,
+    Minus,
 } from "lucide-react";
 
 import {
@@ -23,6 +28,7 @@ import {
     YAxis,
     Tooltip,
 } from "recharts";
+
 import ExerciseSelect from "./ExerciseSelect";
 import API_BASE_URL from "../../config/api";
 import "./workouts.css";
@@ -43,14 +49,8 @@ const PERIODS = [
 
 function getLocalDateString(date = new Date()) {
     const year = date.getFullYear();
-
-    const month = String(
-        date.getMonth() + 1
-    ).padStart(2, "0");
-
-    const day = String(
-        date.getDate()
-    ).padStart(2, "0");
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
 
     return `${year}-${month}-${day}`;
 }
@@ -67,9 +67,7 @@ function getDateRange(period) {
 
     const from = new Date(today);
 
-    from.setDate(
-        from.getDate() - Number(period) + 1
-    );
+    from.setDate(from.getDate() - Number(period) + 1);
 
     return {
         from: getLocalDateString(from),
@@ -117,6 +115,41 @@ function formatNumber(value, suffix = "") {
             maximumFractionDigits: 2,
         }) + suffix
     );
+}
+
+function formatSignedNumber(value, suffix = "") {
+    if (!Number.isFinite(value)) {
+        return "—";
+    }
+
+    const rounded = Number(value.toFixed(2));
+
+    return `${rounded > 0 ? "+" : ""}${formatNumber(
+        rounded,
+        suffix
+    )}`;
+}
+
+function getChangeDirection(value) {
+    if (!Number.isFinite(value)) {
+        return "neutral";
+    }
+
+    if (value > 0) return "positive";
+    if (value < 0) return "negative";
+
+    return "neutral";
+}
+
+function formatEstimationMethod(method) {
+    const methods = {
+        EPLEY: "Epley",
+        BRZYCKI: "Brzycki",
+        LOMBARDI: "Lombardi",
+        OCONNER: "O'Conner",
+    };
+
+    return methods[method] ?? method ?? "Unknown";
 }
 
 function formatMeasurementType(type) {
@@ -172,10 +205,7 @@ function formatSet(set, measurementType) {
 // API UTILITIES
 // ==========================================
 
-async function readJsonResponse(
-    response,
-    fallbackMessage
-) {
+async function readJsonResponse(response, fallbackMessage) {
     let result;
 
     try {
@@ -206,28 +236,26 @@ function getRepProgression(
 ) {
     return sessions
         .map((session) => {
-            const matchingSets = (
-                session.sets ?? []
-            ).filter((set) => {
-                if (
-                    !Number.isInteger(set.reps) ||
-                    set.reps <= 0
-                ) {
-                    return false;
-                }
+            const matchingSets = (session.sets ?? []).filter(
+                (set) => {
+                    if (
+                        !Number.isInteger(set.reps) ||
+                        set.reps <= 0
+                    ) {
+                        return false;
+                    }
 
-                if (measurementType === "WEIGHT_REPS") {
-                    return (
-                        selectedWeight !== "" &&
-                        Number.isFinite(set.weightKg) &&
-                        set.weightKg === Number(selectedWeight)
-                    );
-                }
+                    if (measurementType === "WEIGHT_REPS") {
+                        return (
+                            selectedWeight !== "" &&
+                            Number.isFinite(set.weightKg) &&
+                            set.weightKg === Number(selectedWeight)
+                        );
+                    }
 
-                return (
-                    measurementType === "BODYWEIGHT_REPS"
-                );
-            });
+                    return measurementType === "BODYWEIGHT_REPS";
+                }
+            );
 
             if (matchingSets.length === 0) {
                 return null;
@@ -261,9 +289,11 @@ function PerformanceStat({
     icon: Icon,
     label,
     value,
+    detail,
+    tone = "neutral",
 }) {
     return (
-        <div className="performance-stat">
+        <div className={`performance-stat ${tone}`}>
             <div className="performance-stat-icon">
                 <Icon size={19} />
             </div>
@@ -271,6 +301,12 @@ function PerformanceStat({
             <strong>{value}</strong>
 
             <span>{label}</span>
+
+            {detail && (
+                <small className="performance-stat-detail">
+                    {detail}
+                </small>
+            )}
         </div>
     );
 }
@@ -284,13 +320,18 @@ function PerformanceTooltip({
     payload,
     label,
     suffix = "",
+    showEstimationSource = false,
 }) {
     if (!active || !payload?.length) {
         return null;
     }
 
-    const date =
-        payload[0]?.payload?.date ?? label;
+    const session = payload[0]?.payload;
+
+    const date = session?.date ?? label;
+
+    const estimationSource =
+        session?.bestEstimatedOneRepMax;
 
     return (
         <div className="performance-chart-tooltip">
@@ -310,6 +351,29 @@ function PerformanceTooltip({
                     </strong>
                 </div>
             ))}
+
+            {showEstimationSource && estimationSource && (
+                <div className="performance-tooltip-source">
+                    <span>
+                        {estimationSource.isSingleRep
+                            ? "Recorded single repetition"
+                            : "Based on performed set"}
+                    </span>
+
+                    <strong>
+                        {formatNumber(
+                            estimationSource.weightKg,
+                            " kg"
+                        )}
+                        {" × "}
+                        {estimationSource.reps} reps
+                    </strong>
+
+                    <span>
+                        Set {estimationSource.setNumber}
+                    </span>
+                </div>
+            )}
         </div>
     );
 }
@@ -327,6 +391,7 @@ function PerformanceChart({
     suffix = "",
     type = "line",
     allowDecimals = true,
+    showEstimationSource = false,
     children,
 }) {
     const validData = data.filter(
@@ -416,6 +481,9 @@ function PerformanceChart({
                                     content={
                                         <PerformanceTooltip
                                             suffix={suffix}
+                                            showEstimationSource={
+                                                showEstimationSource
+                                            }
                                         />
                                     }
                                 />
@@ -456,10 +524,318 @@ function PerformanceChart({
 
                     {validData.length === 1 && (
                         <p className="performance-chart-note">
-                            One session recorded. Log more workouts
-                            to see your progression over time.
+                            One applicable session recorded.
+                            Log more workouts to see your
+                            progression over time.
                         </p>
                     )}
+                </>
+            )}
+        </section>
+    );
+}
+
+// ==========================================
+// ESTIMATED STRENGTH SECTION
+// ==========================================
+
+function EstimatedStrength({
+    summary,
+    sessions,
+    estimationMethod,
+    estimationMaxReps,
+    period,
+}) {
+    const bestRecord = summary.bestEstimatedOneRepMax;
+
+    const hasEstimationMetadata =
+        Boolean(estimationMethod) &&
+        Number.isInteger(estimationMaxReps);
+
+    const hasEstimates = sessions.some(
+        (session) =>
+            Number.isFinite(session.estimatedOneRepMaxKg)
+    );
+
+    const strengthChange =
+        summary.estimatedStrengthChangeKg;
+
+    const percentageChange =
+        summary.estimatedStrengthChangePercentage;
+
+    const direction = getChangeDirection(strengthChange);
+
+    const ChangeIcon =
+        direction === "positive"
+            ? TrendingUp
+            : direction === "negative"
+                ? TrendingDown
+                : Minus;
+
+    const methodLabel =
+        formatEstimationMethod(estimationMethod);
+
+    const periodLabel =
+        period === "all"
+            ? "All-time record"
+            : "Best within selected period";
+
+    return (
+        <section className="performance-strength-section">
+
+            {/* SECTION HEADER */}
+
+            <header className="performance-strength-heading">
+                <div className="performance-strength-heading-icon">
+                    <TrendingUp size={23} />
+                </div>
+
+                <div>
+                    <h3>Estimated strength</h3>
+
+                    <p>
+                        Track your estimated one-repetition
+                        maximum over time.
+                    </p>
+                </div>
+
+                {hasEstimationMetadata && (
+                    <span className="performance-estimation-method">
+                        {methodLabel} formula
+                    </span>
+                )}
+            </header>
+
+            {!hasEstimationMetadata ? (
+                <div className="performance-chart-empty">
+                    <Info size={26} />
+
+                    <p>
+                        Estimated strength data is unavailable.
+                        Check that the updated performance
+                        backend is running.
+                    </p>
+                </div>
+
+            ) : !hasEstimates ? (
+                <div className="performance-chart-empty">
+                    <Dumbbell size={28} />
+
+                    <p>
+                        No eligible sets for estimated 1RM.
+                    </p>
+
+                    <p>
+                        Estimates require a positive recorded
+                        weight and 1–{estimationMaxReps}
+                        {" "}performed repetitions in a set.
+                    </p>
+                </div>
+
+            ) : (
+                <>
+
+                    {/* ESTIMATED STRENGTH STATISTICS */}
+
+                    <div className="performance-stats performance-strength-stats">
+
+                        <PerformanceStat
+                            icon={Dumbbell}
+                            label="Latest estimated 1RM"
+                            value={formatNumber(
+                                summary.latestEstimatedOneRepMaxKg,
+                                " kg"
+                            )}
+                            detail={
+                                summary.latestEstimatedOneRepMaxDate
+                                    ? formatDate(
+                                        summary.latestEstimatedOneRepMaxDate,
+                                        true
+                                    )
+                                    : undefined
+                            }
+                        />
+
+                        <PerformanceStat
+                            icon={Trophy}
+                            label="Best estimated 1RM"
+                            value={formatNumber(
+                                summary.bestEstimatedOneRepMaxKg,
+                                " kg"
+                            )}
+                            detail={periodLabel}
+                        />
+
+                        <PerformanceStat
+                            icon={ChangeIcon}
+                            label="Estimated strength change"
+                            value={formatSignedNumber(
+                                strengthChange,
+                                " kg"
+                            )}
+                            tone={direction}
+                            detail={
+                                summary.estimatedSessionsCount >= 2
+                                    ? "First vs latest estimate"
+                                    : "Requires at least two sessions"
+                            }
+                        />
+
+                        <PerformanceStat
+                            icon={Percent}
+                            label="Percentage change"
+                            value={formatSignedNumber(
+                                percentageChange,
+                                "%"
+                            )}
+                            tone={
+                                getChangeDirection(
+                                    percentageChange
+                                )
+                            }
+                            detail={
+                                summary.estimatedSessionsCount >= 2
+                                    ? "Within selected period"
+                                    : "Insufficient history"
+                            }
+                        />
+
+                    </div>
+
+                    {/* ESTIMATED ONE-REP MAX CHART */}
+
+                    <PerformanceChart
+                        title="Estimated 1RM progression"
+                        subtitle={
+                            `Best eligible estimate per session · ${methodLabel} method`
+                        }
+                        data={sessions}
+                        dataKey="estimatedOneRepMaxKg"
+                        valueLabel="Estimated 1RM"
+                        suffix=" kg"
+                        showEstimationSource={true}
+                    />
+
+                    {/* BEST ESTIMATED STRENGTH RECORD */}
+
+                    {bestRecord &&
+                        Number.isFinite(
+                            bestRecord.estimatedOneRepMaxKg
+                        ) && (
+                            <article className="performance-strength-record">
+
+                                <header className="performance-strength-record-header">
+
+                                    <div className="performance-strength-record-icon">
+                                        <Trophy size={24} />
+                                    </div>
+
+                                    <div className="performance-strength-record-title">
+                                        <h4>
+                                            Best estimated strength record
+                                        </h4>
+
+                                        <p>{periodLabel}</p>
+                                    </div>
+
+                                    <strong className="performance-strength-record-value">
+                                        {formatNumber(
+                                            bestRecord.estimatedOneRepMaxKg,
+                                            " kg"
+                                        )}
+                                    </strong>
+
+                                </header>
+
+                                <div className="performance-strength-record-details">
+
+                                    <div>
+                                        <span>Recorded weight</span>
+
+                                        <strong>
+                                            {formatNumber(
+                                                bestRecord.weightKg,
+                                                " kg"
+                                            )}
+                                        </strong>
+                                    </div>
+
+                                    <div>
+                                        <span>Repetitions</span>
+
+                                        <strong>
+                                            {formatNumber(
+                                                bestRecord.reps,
+                                                " reps"
+                                            )}
+                                        </strong>
+                                    </div>
+
+                                    <div>
+                                        <span>Set</span>
+
+                                        <strong>
+                                            {bestRecord.setNumber ?? "—"}
+                                        </strong>
+                                    </div>
+
+                                    <div>
+                                        <span>Achieved on</span>
+
+                                        <strong>
+                                            {formatDate(
+                                                bestRecord.date,
+                                                true
+                                            )}
+                                        </strong>
+                                    </div>
+
+                                </div>
+
+                                <p className="performance-strength-record-note">
+                                    {bestRecord.isSingleRep
+                                        ? "Based on an actual single-repetition lift. No upward extrapolation was applied."
+                                        : `Calculated from this performed set using the ${methodLabel} formula.`}
+                                </p>
+
+                            </article>
+                        )}
+
+                    {/* ESTIMATION INFORMATION */}
+
+                    <div className="performance-estimation-info">
+                        <Info size={18} />
+
+                        <div>
+                            <strong>
+                                Understanding estimated 1RM
+                            </strong>
+
+                            <p>
+                                Estimates use performed sets
+                                containing 1–{estimationMaxReps}
+                                {" "}repetitions and a positive
+                                recorded weight. Sets above this
+                                repetition limit are excluded.
+                            </p>
+
+                            <p>
+                                Estimated 1RM is a strength
+                                progression indicator, not a
+                                verified maximum lift. Accuracy
+                                depends on exercise technique
+                                and proximity to muscular failure.
+                            </p>
+
+                            <span>
+                                {summary.estimatedSessionsCount ?? 0}
+                                {" of "}
+                                {summary.totalSessions}
+                                {" sessions contain an eligible estimate."}
+                            </span>
+                        </div>
+                    </div>
+
                 </>
             )}
         </section>
@@ -473,8 +849,7 @@ function PerformanceChart({
 function Performance() {
     // Exercise library.
 
-    const [exercises, setExercises] =
-        useState([]);
+    const [exercises, setExercises] = useState([]);
 
     const [selectedExerciseId, setSelectedExerciseId] =
         useState("");
@@ -504,8 +879,7 @@ function Performance() {
 
     // Filters and interface state.
 
-    const [period, setPeriod] =
-        useState("90");
+    const [period, setPeriod] = useState("90");
 
     const [selectedWeight, setSelectedWeight] =
         useState("");
@@ -541,7 +915,7 @@ function Performance() {
 
                 const list = Array.isArray(result)
                     ? result
-                    : result.exercises;
+                    : result?.exercises;
 
                 if (!Array.isArray(list)) {
                     throw new Error(
@@ -601,7 +975,7 @@ function Performance() {
             setPerformance(null);
             setPerformanceLoading(false);
             setPerformanceError("");
-
+            setSelectedWeight("");
             return;
         }
 
@@ -614,8 +988,7 @@ function Performance() {
             setExpandedSessions({});
 
             try {
-                const { from, to } =
-                    getDateRange(period);
+                const { from, to } = getDateRange(period);
 
                 const params = new URLSearchParams();
 
@@ -643,7 +1016,29 @@ function Performance() {
 
                 if (controller.signal.aborted) return;
 
-                const data = result.performance;
+                const data = result?.performance;
+                console.log("Complete API response:", result);
+
+                console.log("Performance data:", data);
+
+                console.log("Estimation metadata:", {
+                    estimationMethod: data?.estimationMethod,
+                    estimationMaxReps: data?.estimationMaxReps,
+                    maxRepsType: typeof data?.estimationMaxReps,
+                });
+
+                console.log("Estimated strength summary:", {
+                    latestEstimatedOneRepMaxKg:
+                        data?.summary?.latestEstimatedOneRepMaxKg,
+
+                    bestEstimatedOneRepMaxKg:
+                        data?.summary?.bestEstimatedOneRepMaxKg,
+
+                    estimatedSessionsCount:
+                        data?.summary?.estimatedSessionsCount,
+                });
+
+                console.log("Performance sessions:", data?.sessions);
 
                 if (
                     !data ||
@@ -724,13 +1119,22 @@ function Performance() {
 
     const summary = performance?.summary;
 
+    const estimationMethod =
+        performance?.estimationMethod;
+
+    const estimationMaxReps =
+        performance?.estimationMaxReps;
+
     const sessions = useMemo(
         () => performance?.sessions ?? [],
         [performance]
     );
 
-    const availableWeights =
-        performance?.availableWeights ?? [];
+    const availableWeights = Array.isArray(
+        performance?.availableWeights
+    )
+        ? performance.availableWeights
+        : [];
 
     const repProgression = useMemo(
         () =>
@@ -784,6 +1188,7 @@ function Performance() {
         setExpandedSessions({});
         setSelectedExerciseId(exerciseId);
     }
+
     function handlePeriodChange(value) {
         if (period === value) return;
 
@@ -812,7 +1217,6 @@ function Performance() {
     function toggleSession(sessionId) {
         setExpandedSessions((current) => ({
             ...current,
-
             [sessionId]: !current[sessionId],
         }));
     }
@@ -890,9 +1294,9 @@ function Performance() {
                 {/* EXERCISE SELECTOR */}
 
                 <div className="performance-exercise-field">
-                    <label htmlFor="performance-exercise">
+                    <span className="performance-field-label">
                         SELECT EXERCISE
-                    </label>
+                    </span>
 
                     <ExerciseSelect
                         exercises={exercises}
@@ -1042,7 +1446,7 @@ function Performance() {
                         </span>
                     </div>
 
-                    {/* SUMMARY STATISTICS */}
+                    {/* GENERAL SUMMARY STATISTICS */}
 
                     <div className="performance-stats">
 
@@ -1113,6 +1517,22 @@ function Performance() {
                         />
 
                     </div>
+
+                    {/* ESTIMATED STRENGTH */}
+
+                    {isWeighted && (
+                        <EstimatedStrength
+                            summary={summary}
+                            sessions={sessions}
+                            estimationMethod={
+                                estimationMethod
+                            }
+                            estimationMaxReps={
+                                estimationMaxReps
+                            }
+                            period={period}
+                        />
+                    )}
 
                     {/* WEIGHT AND VOLUME CHARTS */}
 
@@ -1201,7 +1621,10 @@ function Performance() {
                                                 key={weight}
                                                 value={String(weight)}
                                             >
-                                                {formatNumber(weight, " kg")}
+                                                {formatNumber(
+                                                    weight,
+                                                    " kg"
+                                                )}
                                             </option>
                                         ))}
                                     </select>
@@ -1236,8 +1659,22 @@ function Performance() {
 
                             {recentSessions.map((session) => {
                                 const isExpanded = Boolean(
-                                    expandedSessions[session.sessionId]
+                                    expandedSessions[
+                                    session.sessionId
+                                    ]
                                 );
+
+                                const hasSessionEstimate =
+                                    isWeighted &&
+                                    Number.isFinite(
+                                        session.estimatedOneRepMaxKg
+                                    );
+
+                                const isBestEstimatedSession =
+                                    isWeighted &&
+                                    summary.bestEstimatedOneRepMax
+                                        ?.sessionId ===
+                                    session.sessionId;
 
                                 return (
                                     <article
@@ -1253,7 +1690,9 @@ function Performance() {
                                             className="performance-session-header"
                                             aria-expanded={isExpanded}
                                             onClick={() =>
-                                                toggleSession(session.sessionId)
+                                                toggleSession(
+                                                    session.sessionId
+                                                )
                                             }
                                         >
                                             <div className="performance-session-icon">
@@ -1262,7 +1701,9 @@ function Performance() {
 
                                             <div className="performance-session-date">
                                                 <strong>
-                                                    {formatDate(session.date)}
+                                                    {formatDate(
+                                                        session.date
+                                                    )}
                                                 </strong>
 
                                                 <span>
@@ -1278,6 +1719,16 @@ function Performance() {
                                                         </>
                                                     )}
                                                 </span>
+
+                                                {isBestEstimatedSession && (
+                                                    <span className="performance-session-record-label">
+                                                        <Trophy size={12} />
+
+                                                        {period === "all"
+                                                            ? "All-time e1RM record"
+                                                            : "Best e1RM in period"}
+                                                    </span>
+                                                )}
                                             </div>
 
                                             <div className="performance-session-metric">
@@ -1305,11 +1756,23 @@ function Performance() {
                                                             ? "Total reps"
                                                             : "Performed sets"}
                                                 </span>
+
+                                                {hasSessionEstimate && (
+                                                    <span className="performance-session-e1rm">
+                                                        {formatNumber(
+                                                            session.estimatedOneRepMaxKg,
+                                                            " kg"
+                                                        )}
+                                                        {" e1RM"}
+                                                    </span>
+                                                )}
                                             </div>
 
                                             <ChevronDown
                                                 size={18}
-                                                className={`performance-chevron ${isExpanded ? "expanded" : ""
+                                                className={`performance-chevron ${isExpanded
+                                                        ? "expanded"
+                                                        : ""
                                                     }`}
                                             />
                                         </button>
@@ -1322,32 +1785,108 @@ function Performance() {
                                                 <div className="performance-session-sets">
 
                                                     {(session.sets ?? []).map(
-                                                        (set) => (
-                                                            <div
-                                                                className="performance-history-set"
-                                                                key={set.id}
-                                                            >
-                                                                <span>
-                                                                    Set {set.setNumber}
-                                                                </span>
+                                                        (set) => {
+                                                            const hasSetEstimate =
+                                                                isWeighted &&
+                                                                Number.isFinite(
+                                                                    set.estimatedOneRepMaxKg
+                                                                );
 
-                                                                <strong>
-                                                                    {formatSet(
-                                                                        set,
-                                                                        measurementType
-                                                                    )}
-                                                                </strong>
+                                                            const isBestSet =
+                                                                hasSetEstimate &&
+                                                                session.bestEstimatedOneRepMax
+                                                                    ?.setId === set.id;
 
-                                                                <Check size={16} />
-                                                            </div>
-                                                        )
+                                                            return (
+                                                                <div
+                                                                    className={`performance-history-set ${isBestSet
+                                                                            ? "best-estimated-set"
+                                                                            : ""
+                                                                        }`}
+                                                                    key={set.id}
+                                                                >
+                                                                    <span>
+                                                                        Set {set.setNumber}
+                                                                    </span>
+
+                                                                    <div className="performance-set-measurements">
+
+                                                                        <strong>
+                                                                            {formatSet(
+                                                                                set,
+                                                                                measurementType
+                                                                            )}
+                                                                        </strong>
+
+                                                                        {isWeighted && (
+                                                                            <span className="performance-set-estimate">
+
+                                                                                {hasSetEstimate
+                                                                                    ? `${formatNumber(
+                                                                                        set.estimatedOneRepMaxKg,
+                                                                                        " kg"
+                                                                                    )} e1RM`
+                                                                                    : "e1RM unavailable"}
+
+                                                                                {isBestSet && (
+                                                                                    <span className="performance-best-set-label">
+                                                                                        <Trophy size={11} />
+                                                                                        Best set
+                                                                                    </span>
+                                                                                )}
+
+                                                                            </span>
+                                                                        )}
+
+                                                                    </div>
+
+                                                                    <Check size={16} />
+                                                                </div>
+                                                            );
+                                                        }
                                                     )}
 
                                                 </div>
 
+                                                {/* SESSION ESTIMATED STRENGTH */}
+
+                                                {hasSessionEstimate && (
+                                                    <div className="performance-session-strength-summary">
+                                                        <div>
+                                                            <span>
+                                                                Session estimated 1RM
+                                                            </span>
+
+                                                            {session.bestEstimatedOneRepMax && (
+                                                                <small>
+                                                                    Based on{" "}
+                                                                    {formatNumber(
+                                                                        session.bestEstimatedOneRepMax.weightKg,
+                                                                        " kg"
+                                                                    )}
+                                                                    {" × "}
+                                                                    {session.bestEstimatedOneRepMax.reps}
+                                                                    {" reps"}
+                                                                </small>
+                                                            )}
+                                                        </div>
+
+                                                        <strong>
+                                                            {formatNumber(
+                                                                session.estimatedOneRepMaxKg,
+                                                                " kg"
+                                                            )}
+                                                        </strong>
+                                                    </div>
+                                                )}
+
+                                                {/* SESSION VOLUME */}
+
                                                 {session.totalVolumeKg != null && (
                                                     <div className="performance-session-volume">
-                                                        <span>Session volume</span>
+                                                        <span>
+                                                            Session volume
+                                                        </span>
 
                                                         <strong>
                                                             {formatNumber(
@@ -1375,6 +1914,13 @@ function Performance() {
                         sets in completed workouts. Recorded-load
                         volume uses the weight entered during
                         each set.
+                        {isWeighted && (
+                            <>
+                                {" "}
+                                Estimated 1RM values are predictions,
+                                not verified maximum lifts.
+                            </>
+                        )}
                     </p>
 
                 </>
